@@ -1,5 +1,8 @@
 <script lang="ts" setup></script>
 
 <template>
-   <StartSpread/>
+  <StartSpread />
+  <ClientOnly>
+    <TelegramReferralPanel />
+  </ClientOnly>
 </template>

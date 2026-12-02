@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { useCardsLayout } from '~/stores/cardsLayouts'
 import { storeToRefs } from 'pinia'
-import { ref, onBeforeMount } from 'vue'
+import { onBeforeMount, ref } from 'vue'
 import type { ICardLayout } from '~~/shared/types'
 
-const isLoading = ref(false)
-const { layouts, isLoading: pending } = storeToRefs(useCardsLayout())
-const { fetchLayouts } = useCardsLayout()
+const layoutStore = useCardsLayout()
+const { layouts, isLoading } = storeToRefs(layoutStore)
+const { fetchLayouts } = layoutStore
 const currentSpread = ref<ICardLayout | null>(null)
 const focusedSpread = ref<string | null>(null)
 
@@ -15,9 +15,8 @@ const choiseSpread = (spread: ICardLayout) => {
   focusedSpread.value = spread.id
 }
 
-onBeforeMount(async () => {
-  await fetchLayouts()
-  isLoading.value = pending.value
+onBeforeMount(() => {
+  void fetchLayouts()
 })
 </script>
 

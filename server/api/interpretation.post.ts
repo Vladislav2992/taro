@@ -1,18 +1,17 @@
-import type { ICard } from "~~/shared/types"
-import { generateDeepSeekInterpretation } from "~~/server/utils/deepseek"
+import type { ICard, ICardLayout } from '~~/shared/types'
+import { generateDeepSeekInterpretation } from '~~/server/utils/deepseek'
 
 export default defineEventHandler(async (event) => {
-  
   const body = await readBody<{
     cards:ICard[],
-    layoutName: string,
+    layout: ICardLayout,
     question: string
   }>(event)
 
   try {
     const interpretation = await generateDeepSeekInterpretation(
       body.cards,
-      body.layoutName,
+      body.layout,
       body.question
     )
    return interpretation

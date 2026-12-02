@@ -4,7 +4,9 @@ import type { ICard } from '~~/shared/types'
 defineProps<{
   card: ICard
 }>()
-const emit = defineEmits(['action'])
+const emit = defineEmits<{
+  action: [card: ICard]
+}>()
 </script>
 
 <template>

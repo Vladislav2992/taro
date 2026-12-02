@@ -14,7 +14,7 @@ export interface IFanCard extends ICard {
 
 export interface ICardPosition {
   index?: number,
-  label?: string
+  label: string
   x?: number,
   y?: number,
   rotation?: string
@@ -26,7 +26,7 @@ export interface ICardLayout {
   description: string,
   type?: string,
   cardsCount: number,
-  positions?: ICardPosition[]
+  positions: ICardPosition[]
 }
 
 export type LayoutMode = 'auto' | 'himself'
