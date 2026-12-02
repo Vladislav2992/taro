@@ -8,11 +8,14 @@ interface ICardModalProps {
 
 defineProps<ICardModalProps>()
 
-const emit = defineEmits(['close'])
+const emit = defineEmits<{
+  close: []
+}>()
 </script>
 
 <template>
-  <AppModal  v-if="card"
+  <AppModal
+    v-if="card"
    @click="emit('close')"
   >
     <div class="flex items-center justify-center max-w-1/2 mx-auto mb-4">
@@ -20,7 +23,7 @@ const emit = defineEmits(['close'])
             :src="card.imageUrl"
             :alt="card.name"
             :class="['rounded-[10px]', { 'rotate-180': card.isReversed }]"
-          />
+          >
         </div>
         <div class="">Позиция карты: {{ positionValue }}</div>
         <h2 class="text-xl font-bold">

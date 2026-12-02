@@ -1,7 +1,7 @@
 <script setup lang="ts">
 
 interface IAgreementsProps {
-  disasbled?: boolean
+  disabled?: boolean
   error?: boolean
   telegramFree?: boolean
   telegramBalance?: number | null
@@ -18,7 +18,7 @@ const isAgreementChecked = ref<boolean>(true)
 const isOfertaChecked = ref<boolean>(true)
 
 const isDisabled = computed(() => {
-  return props.disasbled || !isPolicyChecked.value || !isAgreementChecked.value || !isOfertaChecked.value
+  return props.disabled || !isPolicyChecked.value || !isAgreementChecked.value || !isOfertaChecked.value
 })
 
 const isModalOpen = computed(
@@ -30,7 +30,9 @@ const closePolicyModal = () => {
   isOfertaOpen.value = false
 }
 
-const emit = defineEmits(['paySpread'])
+const emit = defineEmits<{
+  paySpread: []
+}>()
 
 const goToPayment = () => {
   if (
@@ -54,20 +56,20 @@ const goToPayment = () => {
       и Вы получите детальный разбор</template>
     </div>
     <button
-      @click="goToPayment"
-      class="py-2 px-4 border rounded-2xl w-fit mx-auto transition-opacity cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
       :disabled="isDisabled"
+      class="py-2 px-4 border rounded-2xl w-fit mx-auto transition-opacity cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+      @click="goToPayment"
     >
       {{ telegramFree ? (telegramBalance === 0 ? 'Бесплатный расклад уже использован' : 'Получить бесплатный расклад') : 'Узнать подробнее за 249 ₽' }}
     </button>
     <div v-if="error" class="text-red-500 text-center">Что-то случилось, попробуйте ещё раз</div>
     <div class="checkbox-wrapper">
       <input
-        type="checkbox"
-        name=""
         id="agreement"
         v-model="isAgreementChecked"
-      />
+        type="checkbox"
+        name=""
+      >
       <label for="agreement">я даю согласие на </label>
       <span
         class="underline hover:no-underline cursor-pointer"
@@ -78,11 +80,11 @@ const goToPayment = () => {
     </div>
     <div class="checkbox-wrapper">
       <input
-        type="checkbox"
-        name=""
         id="privat-policy"
         v-model="isPolicyChecked"
-      />
+        type="checkbox"
+        name=""
+      >
       <label for="privat-policy">я ознакомлен с </label>
       <span
         class="underline hover:no-underline cursor-pointer"
@@ -92,7 +94,12 @@ const goToPayment = () => {
       >
     </div>
     <div class="checkbox-wrapper">
-      <input type="checkbox" name="" id="oferta" v-model="isOfertaChecked" />
+      <input
+        id="oferta"
+        v-model="isOfertaChecked"
+        type="checkbox"
+        name=""
+        >
       <label for="oferta">я ознакомлен с </label>
       <span
         class="underline hover:no-underline cursor-pointer"

@@ -1,5 +1,5 @@
 import { defineEventHandler, readBody } from 'h3'
-import { YooCheckout, ICreatePayment } from '@a2seven/yoo-checkout'
+import { YooCheckout, type ICreatePayment } from '@a2seven/yoo-checkout'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)

@@ -7,7 +7,9 @@ interface IPlaygroundProps {
 }
 
 defineProps<IPlaygroundProps>()
-const emit = defineEmits(['card-click'])
+const emit = defineEmits<{
+  'card-click': [card: ICard, index: number]
+}>()
 
 const cardsDetails = (card: ICard, index: number) => {
     emit('card-click', card, index)
@@ -18,8 +20,8 @@ const cardsDetails = (card: ICard, index: number) => {
     <div      
       class="relative w-full max-w-4xl h-[45vh] border border-dashed rounded-xl"
     >
+      <template v-if="spread">
       <CardItem
-        v-if="spread"
         v-for="(card, i) in selectedCards"
         :key="card.id"
         :card="card"      
@@ -36,7 +38,6 @@ const cardsDetails = (card: ICard, index: number) => {
       />
 
       <div
-        v-if="spread"
         v-for="n in spread.cardsCount"
         :key="'slot-' + n"
         class="absolute pointer-events-none opacity-30 border border-dashed rounded-md card thumb"
@@ -48,6 +49,7 @@ const cardsDetails = (card: ICard, index: number) => {
           }deg)`,
         }"
       />
+      </template>
     </div>
 </template>
 

@@ -3,7 +3,7 @@ import { onMounted, ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { shuffleCards } from '~/composables/shuffleCards'
 import type { ICard, IFanCard } from '~~/shared/types'
-import type { Payment } from '@a2seven/yoo-checkout'
+// import type { Payment } from '@a2seven/yoo-checkout'
 const route = useRoute()
 const router = useRouter()
 const spreadId = route.params.id
@@ -31,7 +31,7 @@ const isComplete = computed((): boolean => {
   return selectedCards.value.length >= currentSpread.value.cardsCount
 })
 
-const addToPlayground = async (card: ICard) => {
+const addToPlayground = (card: ICard) => {
   if (selectedCards.value.some((c) => c.id === card.id) || !currentSpread.value)
     return
 
@@ -45,35 +45,35 @@ const addToPlayground = async (card: ICard) => {
 }
 
 const paySpread = async () => {
-  localStorage.setItem('spread', JSON.stringify(currentSpread.value))
-  localStorage.setItem('cards', JSON.stringify(selectedCards.value))
-  if (telegram.isTelegram.value) {
-    if (!telegram.initData.value) {
-      isPaymentError.value = true
-      return
-    }
-    localStorage.setItem('readingMode', 'telegram-free')
-    await router.push('/result')
-    return
-  }
-  localStorage.removeItem('readingMode')
-  
   isPayBtnDisabled.value = true
   try {
-      const res: Payment = await $fetch('/api/create-payment', {
-      method: 'POST',
-      body: {
-        amount: '249.00',
-        description: currentSpread.value?.description,
+    await telegram.waitForInitialization()
+    localStorage.setItem('spread', JSON.stringify(currentSpread.value))
+    localStorage.setItem('cards', JSON.stringify(selectedCards.value))
+
+    if (telegram.isTelegram.value) {
+      if (!telegram.initData.value) {
+        isPaymentError.value = true
+        return
       }
-    })
-    if (!res) return
-    isPaymentError.value = false
-    localStorage.setItem('paymentId', res?.id)
-    window.location.href = res?.confirmation?.confirmation_url || '/'
-  }
-  catch(error) {
-    console.log('Ошибка оплаты')
+      localStorage.setItem('readingMode', 'telegram-free')
+      await router.push('/result')
+      return
+    }
+    localStorage.removeItem('readingMode')
+    router.push('/result')
+    // const res: Payment = await $fetch('/api/create-payment', {
+    //   method: 'POST',
+    //   body: {
+    //     amount: '249.00',
+    //     description: currentSpread.value?.description,
+    //   }
+    // })
+    // if (!res) return
+    // isPaymentError.value = false
+    // localStorage.setItem('paymentId', res?.id)
+    // window.location.href = res?.confirmation?.confirmation_url || '/'
+  } catch {
     isPaymentError.value = true
   }
   finally {
@@ -104,7 +104,7 @@ onMounted(async () => {
     }
   } else {
     resetSelectedCards()
-    for (const key of ['spread', 'cards', 'paymentId', 'interpretation', 'readingMode']) {
+    for (const key of ['spread', 'cards', 'paymentId', 'interpretation', 'readingMode', 'telegramReadingId']) {
       localStorage.removeItem(key)
     }
   }
@@ -134,18 +134,20 @@ useSeoMeta({
       {{ currentSpread.name }}
     </h1>
 
-    <SpreadPlaygroundArea v-if="currentSpread" :selected-cards="selectedCards" :spread="currentSpread"
+    <SpreadPlaygroundArea
+      v-if="currentSpread"
+      :selected-cards="selectedCards"
+      :spread="currentSpread"
       @card-click="showCardDescription" />
-
     <span v-if="currentSpread?.cardsCount" class="text-sm opacity-70">{{ selectedCards.length }}/{{ currentSpread?.cardsCount || 0 }}</span>
 
     <SpreadAgreements
       v-if="isComplete"
-      :disasbled="isPayBtnDisabled || (telegram.isTelegram.value && telegram.balance.value === 0)"
+      :disabled="isPayBtnDisabled || (telegram.isTelegram.value && telegram.balance.value === 0)"
       :error="isPaymentError"
       :telegram-free="telegram.isTelegram.value"
       :telegram-balance="telegram.balance.value"
-      @paySpread="paySpread"
+      @pay-spread="paySpread"
     />
 
     <div v-else class="text-center">
@@ -156,7 +158,10 @@ useSeoMeta({
     <SpreadFan v-if="cardsFan.length" :cards="cardsFan" @add-to-playground="addToPlayground" />
 
     <Transition name="modal">
-      <CardModal v-if="cardDetails" :card="cardDetails" :position-value="selectedCardPositionValue"
+      <CardModal
+        v-if="cardDetails"
+        :card="cardDetails"
+        :position-value="selectedCardPositionValue"
         @close="closeCardDescription" />
     </Transition>
   </div>

@@ -1,5 +1,5 @@
 
-import type { ICard } from "~~/shared/types"
+import type { ICard, ICardLayout } from '~~/shared/types'
 
 export const useInterpretation = () => {
   const isLoading = ref(false)
@@ -8,7 +8,7 @@ export const useInterpretation = () => {
 
   const generateInterpretation = async (
     cards: ICard[],
-    layoutName: string,
+    layout: ICardLayout,
     question?: string
   ) => {
     isLoading.value = true
@@ -20,7 +20,7 @@ export const useInterpretation = () => {
         method: 'POST',
         body: {
           cards,
-          layoutName,
+          layout,
           question
         }
       })

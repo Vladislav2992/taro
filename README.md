@@ -38,36 +38,51 @@ yarn dev
 bun run dev
 ```
 
-## Telegram Mini App setup
+## Telegram Mini App
 
-Telegram users are identified from signed `Telegram.WebApp.initData`. Telegram's official SDK is loaded by Nuxt; the bot token is used only by server routes. The server rejects init data older than one hour.
+The client loads Telegram's official WebApp SDK. Server routes validate `Telegram.WebApp.initData` with the bot token and reject data older than one hour. The signed Telegram user ID is the identity used by the credits and referral tables.
 
 ### Environment
 
-Set these values in `.env` locally and in the production host's server environment:
+Configure these variables locally or in the relevant server environment. Values below are examples, not real credentials:
 
 ```dotenv
 TELEGRAM_BOT_TOKEN=your_bot_token
+TELEGRAM_BOT_USERNAME=your_bot_username
 DATABASE_URL=postgresql://user:password@host:5432/database?sslmode=require
-VITE_API_BASE_URL=https://your-existing-cards-api.example
+VITE_API_BASE_URL=https://your-cards-and-layouts-api.example
 DEEPSEEK_API_KEY=your_interpretation_provider_key
 ```
 
-`TELEGRAM_BOT_TOKEN` and `DATABASE_URL` are server-only. `VITE_API_BASE_URL` is used by the existing public cards/layouts client. Keep the existing YooKassa variables configured for browser payments.
+`TELEGRAM_BOT_TOKEN` and `DATABASE_URL` are server-only. `TELEGRAM_BOT_USERNAME` is used to construct Main Mini App referral links. `VITE_API_BASE_URL` is used by the existing cards/layouts client. The database connection must support PostgreSQL transactions and row/advisory locks; use the provider's pooled URL where required by the runtime.
 
-Create a managed PostgreSQL database, then run [`server/database/telegram-users.sql`](server/database/telegram-users.sql) once against it. This creates only `telegram_users` with `telegram_id`, `free_readings_balance`, and `created_at`. A newly authenticated user gets one free reading. The database connection must support PostgreSQL transactions and row locks; for serverless deployment, use the provider's pooled connection URL.
+### Database and behavior
+
+Create the base `telegram_users` table using [`server/database/telegram-users.sql`](server/database/telegram-users.sql), then apply [`server/database/migrations/20261009_telegram_referrals_credits.sql`](server/database/migrations/20261009_telegram_referrals_credits.sql). Apply schema migrations deliberately to the intended database; the application does not run them automatically. The referral migration preserves existing balances and does not issue existing users another initial credit.
+
+On first verified authorization, a new Telegram user receives one free credit. A valid `startapp=ref_<code>` parameter can associate the account with its inviter. The first successfully saved Telegram reading grants the inviter one credit. Credit balance changes and their ledger entries share a transaction. Failed generation returns the credit, and a completed result can be fetched again with the same reading ID.
+
+Telegram free readings use `POST /api/telegram/free-reading`. Browser and Telegram generation share the interpretation generator; payment processing remains separate. The browser YooKassa flow is intentionally commented out in the current working tree for Telegram testing and is not available through this branch's current spread-selection path.
 
 ### Local Telegram run
 
-1. Set the environment variables and run `npm run dev`.
-2. Expose the local HTTPS app through a tunnel such as ngrok or Cloudflare Tunnel.
-3. In BotFather, configure the bot's Mini App URL to the tunnel URL (or production HTTPS URL).
-4. Open the Mini App from Telegram. The app validates init data with the server and creates the user's balance row on first launch.
-5. Choose a spread, select its cards, and request the free reading. If interpretation generation fails, the transaction rolls back and the balance remains available.
+1. Set the development environment variables and run `npm run dev`.
+2. Expose the local HTTPS app through a tunnel.
+3. Configure the bot's Main Mini App in BotFather with the tunnel URL. Referral links use the Main Mini App format `https://t.me/<bot>?startapp=ref_<code>`.
+4. Open the Mini App from Telegram and test a free reading and, if available, a referral using a fresh Telegram account.
 
-Browser visits continue to use the existing YooKassa payment flow. Telegram free readings use `/api/telegram/free-reading`; each request must carry fresh signed init data. The one-hour age limit is configurable in `server/utils/telegram-auth.ts`.
+## PostgreSQL integration tests
 
-For production, set the Mini App URL to the deployed HTTPS origin and set the production bot token and pooled database URL in the deployment environment. The Telegram SDK / server validation alone does not configure the bot in BotFather.
+The referral/credit integration test must receive `TEST_DATABASE_URL` explicitly and also requires `TEST_DATABASE_ALLOWLIST`. It does not load `.env`. The allowlist is a comma-separated list of canonical `host/database` identities, for example:
+
+```dotenv
+TEST_DATABASE_URL=postgresql://test_user:test_password@test-host.example:5432/neondb?sslmode=require
+TEST_DATABASE_ALLOWLIST=test-host.example/neondb
+```
+
+Use a dedicated test database branch, never production. The test checks the explicit allowlist before connecting or issuing SQL, refuses a target matching `DATABASE_URL` or `DATABASE_URL_POOLED` when those variables are provided, creates a uniquely named temporary schema, runs the migration and transaction scenarios there, and drops that schema afterward. Neon pooled host names are normalized for the allowlist comparison. Keep passwords out of logs and reports.
+
+Run the test with `npm run test:telegram-referrals`. If either test variable is absent or the database identity is not allowlisted, the PostgreSQL test fails before executing SQL; this is intentional.
 
 ## Production
 

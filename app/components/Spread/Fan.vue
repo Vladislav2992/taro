@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import type { IFanCard } from '~~/shared/types';
+import type { ICard, IFanCard } from '~~/shared/types'
 
 interface IFanCardsProps {
     cards: IFanCard[]
 }
 
 defineProps<IFanCardsProps>()
-const emit = defineEmits(['addToPlayground'])
+const emit = defineEmits<{
+  addToPlayground: [card: ICard]
+}>()
 
-const addCard = (id: number) => {
-    emit('addToPlayground', id)
+const addCard = (card: ICard) => {
+    emit('addToPlayground', card)
 }
 </script>
 

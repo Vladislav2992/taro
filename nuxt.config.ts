@@ -1,4 +1,4 @@
-import tailwindcss from "@tailwindcss/vite"
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineNuxtConfig({
   app: {
@@ -12,6 +12,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     deepseekApiKey: process.env.DEEPSEEK_API_KEY,
     telegramBotToken: '',
+    telegramBotUsername: '',
     databaseUrl: '',
   },
   compatibilityDate: '2025-07-15',
@@ -29,5 +30,8 @@ export default defineNuxtConfig({
     plugins: [
       tailwindcss(),      
     ],
+    server: {
+      allowedHosts: ['hostels-hypothetical-freeze-lucia.trycloudflare.com'],
+    }
   },
 })

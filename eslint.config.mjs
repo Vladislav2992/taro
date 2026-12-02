@@ -2,20 +2,12 @@
 import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
-  module.exports = {
-    extends: 'eslint:recommended',
-    env: {
-      browser: true,
-      es2021: true,
-      node: true
-    },
-    parserOptions: {
-      ecmaVersion: 12,
-      sourceType: 'module'
-    },
+  {
     rules: {
       quotes: ['error', 'single'],
-      semi: ['error', 'never']
-    }
+      semi: ['error', 'never'],
+      // Vue 3 supports fragment roots; this Vue 2 rule is no longer applicable.
+      'vue/no-multiple-template-root': 'off',
+    },
   }
 )

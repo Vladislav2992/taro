@@ -1,4 +1,4 @@
-import type { ICard } from "~~/shared/types";
+import type { ICard } from '~~/shared/types'
 
 export function shuffleCards(array: ICard[]): ICard[] {
   if (!array.length) return array

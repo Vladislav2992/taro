@@ -10,7 +10,7 @@ export const useCardsLayout = defineStore('cardsLayouts', () => {
   const fetchLayouts = async (params='') => {
     try {
       isLoading.value = true
-      const { data } = await axios(`${BASE_URL}/layout${params ? "?" + params : ''}`)
+      const { data } = await axios(`${BASE_URL}/layout${params ? '?' + params : ''}`)
       return layouts.value = data || []
     }
     catch (error) {
