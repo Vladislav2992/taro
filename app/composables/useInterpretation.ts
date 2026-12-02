@@ -41,6 +41,7 @@ export const useInterpretation = () => {
   return {
     isLoading,
     interpretation,
+    error,
     generateInterpretation,
     resetInterpretation
   }

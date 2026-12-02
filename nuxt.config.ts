@@ -10,6 +10,7 @@ export default defineNuxtConfig({
   },
   ssr: true,
   runtimeConfig: {
+    enableDevReading: false,
     deepseekApiKey: process.env.DEEPSEEK_API_KEY,
     telegramBotToken: '',
     telegramBotUsername: '',

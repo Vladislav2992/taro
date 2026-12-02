@@ -8,7 +8,7 @@ export default defineNuxtPlugin(() => {
     const webApp = (window as Window & { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp
     if (!webApp) return false
 
-    telegram.initData.value = webApp.initData ?? ''
+    telegram.setInitData(webApp.initData ?? '')
     const queryParams = new URLSearchParams(window.location.search)
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
     const isTelegramLaunch = Boolean(telegram.initData.value)
@@ -29,7 +29,9 @@ export default defineNuxtPlugin(() => {
       if (telegram.initData.value) {
         void telegram.refreshAccount()
         document.addEventListener('visibilitychange', () => {
-          if (!document.hidden) void telegram.refreshAccount()
+          if (document.hidden) return
+          telegram.setInitData(webApp.initData ?? '')
+          void telegram.refreshAccount()
         })
       } else {
         telegram.authError.value = 'Telegram не передал данные для входа. Откройте приложение из чата с ботом.'

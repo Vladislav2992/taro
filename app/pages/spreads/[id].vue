@@ -3,13 +3,17 @@ import { onMounted, ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { shuffleCards } from '~/composables/shuffleCards'
 import type { ICard, IFanCard } from '~~/shared/types'
-// import type { Payment } from '@a2seven/yoo-checkout'
 const route = useRoute()
 const router = useRouter()
 const spreadId = route.params.id
 const telegram = useTelegram()
 
-const { fetchLayouts } = useCardsLayout()
+const layoutStore = useCardsLayout()
+const { fetchLayouts } = layoutStore
+const { isLoading: layoutLoading } = storeToRefs(layoutStore)
+const layoutUnavailable = ref(false)
+const devReadingEnabled = useState<boolean>('dev-reading-enabled')
+const miniAppUrl = useState<string>('telegram-mini-app-url')
 const { cards } = storeToRefs(useCardsStore())
 const { setSelectedCard, setCurrentSpread, resetSelectedCards  } = useCurrentSpreadStore()
 const { selectedCardsList: selectedCards, currentSpread } = storeToRefs(useCurrentSpreadStore())
@@ -17,8 +21,8 @@ const { selectedCardsList: selectedCards, currentSpread } = storeToRefs(useCurre
 const { showCardDescription, closeCardDescription } = useCardDatailsModalStore()
 const { cardDetails, selectedCardPosition } = storeToRefs(useCardDatailsModalStore())
 const cardsFan = ref<IFanCard[]>([])
-const isPayBtnDisabled = ref(false)
-const isPaymentError = ref(false)
+const isSubmitting = ref(false)
+const readingError = ref(false)
 
 const selectedCardPositionValue = computed((): string => {
   if (typeof selectedCardPosition.value !== 'number' || !currentSpread.value) return ''
@@ -44,8 +48,8 @@ const addToPlayground = (card: ICard) => {
   if (isComplete.value) cardsFan.value = []
 }
 
-const paySpread = async () => {
-  isPayBtnDisabled.value = true
+const requestReading = async () => {
+  isSubmitting.value = true
   try {
     await telegram.waitForInitialization()
     localStorage.setItem('spread', JSON.stringify(currentSpread.value))
@@ -53,31 +57,22 @@ const paySpread = async () => {
 
     if (telegram.isTelegram.value) {
       if (!telegram.initData.value) {
-        isPaymentError.value = true
+        readingError.value = true
         return
       }
       localStorage.setItem('readingMode', 'telegram-free')
       await router.push('/result')
       return
     }
-    localStorage.removeItem('readingMode')
-    router.push('/result')
-    // const res: Payment = await $fetch('/api/create-payment', {
-    //   method: 'POST',
-    //   body: {
-    //     amount: '249.00',
-    //     description: currentSpread.value?.description,
-    //   }
-    // })
-    // if (!res) return
-    // isPaymentError.value = false
-    // localStorage.setItem('paymentId', res?.id)
-    // window.location.href = res?.confirmation?.confirmation_url || '/'
+    if (devReadingEnabled.value) {
+      localStorage.removeItem('readingMode')
+      await router.push('/result')
+    }
   } catch {
-    isPaymentError.value = true
+    readingError.value = true
   }
   finally {
-    isPayBtnDisabled.value = false
+    isSubmitting.value = false
   }
 
 }
@@ -104,13 +99,18 @@ onMounted(async () => {
     }
   } else {
     resetSelectedCards()
-    for (const key of ['spread', 'cards', 'paymentId', 'interpretation', 'readingMode', 'telegramReadingId']) {
+    for (const key of ['spread', 'cards', 'devInterpretation', 'readingMode', 'telegramReadingId']) {
       localStorage.removeItem(key)
     }
   }
 
-  const data = await fetchLayouts(`id=${spreadId}`)
-  setCurrentSpread(data[0])
+  setCurrentSpread(null)
+  const [layout] = await fetchLayouts(`id=${spreadId}`)
+  if (!layout) {
+    layoutUnavailable.value = true
+    return
+  }
+  setCurrentSpread(layout)
   const selectedIds = new Set(selectedCards.value.map((card) => card.id))
   const remainingCards = cards.value.filter((card) => !selectedIds.has(card.id))
   cardsFan.value = selectedCards.value.length >= (currentSpread.value?.cardsCount ?? 0)
@@ -141,16 +141,29 @@ useSeoMeta({
       @card-click="showCardDescription" />
     <span v-if="currentSpread?.cardsCount" class="text-sm opacity-70">{{ selectedCards.length }}/{{ currentSpread?.cardsCount || 0 }}</span>
 
+    <TextPreloader v-if="layoutLoading" message="Загружаем расклад" />
+    <p v-else-if="layoutUnavailable" role="alert">Не удалось загрузить расклад.</p>
+    <TextPreloader
+      v-else-if="isComplete && (!telegram.initialized.value || telegram.accountLoading.value)"
+      message="Подключаемся к Telegram"
+    />
+    <p v-else-if="isComplete && telegram.isTelegram.value && !telegram.user.value" role="alert">
+      {{ telegram.authError.value || 'Не удалось подтвердить аккаунт Telegram.' }}
+    </p>
     <SpreadAgreements
-      v-if="isComplete"
-      :disabled="isPayBtnDisabled || (telegram.isTelegram.value && telegram.balance.value === 0)"
-      :error="isPaymentError"
+      v-else-if="isComplete && (telegram.isTelegram.value || devReadingEnabled)"
+      :disabled="isSubmitting || (telegram.isTelegram.value && telegram.balance.value === 0)"
+      :error="readingError"
       :telegram-free="telegram.isTelegram.value"
       :telegram-balance="telegram.balance.value"
-      @pay-spread="paySpread"
+      @request-reading="requestReading"
     />
 
-    <div v-else class="text-center">
+    <div v-else-if="isComplete" class="text-center">
+      <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
+      <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
+    </div>
+    <div v-else-if="currentSpread" class="text-center">
       Выберите карты из веера и они займут свои позиции в раскладе<br>
       Коснитесь открытой карты, чтобы узнать её значение.
     </div>

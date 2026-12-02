@@ -8,12 +8,16 @@ import {
   TelegramReadingStillProcessingError,
 } from '~/utils/telegram-reading-recovery'
 
-const { isLoading, interpretation, generateInterpretation } = useInterpretation()
+const { isLoading, interpretation, error: devReadingError, generateInterpretation } = useInterpretation()
 const { setSelectedCard, setCurrentSpread, resetSelectedCards } = useCurrentSpreadStore()
 const { selectedCardsList, currentSpread } = storeToRefs(useCurrentSpreadStore())
 const { showCardDescription, closeCardDescription } = useCardDatailsModalStore()
 const { cardDetails, selectedCardPosition } = storeToRefs(useCardDatailsModalStore())
-const isPayed = ref<boolean>(false)
+const telegramResultReady = ref(false)
+const devReadingEnabled = useState<boolean>('dev-reading-enabled')
+const miniAppUrl = useState<string>('telegram-mini-app-url')
+const canOpenMiniApp = ref(false)
+const loadingMessage = ref('Подключаемся к Telegram')
 const resultError = ref<string | null>(null)
 const isProcessingTelegramReading = ref(false)
 const telegram = useTelegram()
@@ -71,10 +75,10 @@ const getTelegramReadingError = (error: unknown) => {
 
 onMounted(async () => {
   await telegram.waitForInitialization()
+  loadingMessage.value = ''
   resetSelectedCards()
   const spread = localStorage?.getItem('spread')
   const cards = localStorage?.getItem('cards')
-  const cachedInterpretation = localStorage?.getItem('interpretation')
   const readingMode = localStorage?.getItem('readingMode')
 
   if (spread) {
@@ -110,7 +114,7 @@ onMounted(async () => {
                 readingId,
               },
             }),
-            { onProcessing: () => { isProcessingTelegramReading.value = true } },
+            { onProcessing: () => { loadingMessage.value = 'Восстанавливаем расклад' } },
           ),
           telegram.refreshAccount,
         )
@@ -120,8 +124,8 @@ onMounted(async () => {
         }
         interpretation.value = result.interpretation
         telegram.balance.value = result.freeReadingsBalance
-        await telegram.refreshReferralData()
-        isPayed.value = true
+        telegramResultReady.value = true
+        void telegram.refreshReferralData()
       } catch (error: unknown) {
         isProcessingTelegramReading.value = false
         const { readingState, message } = getTelegramReadingError(error)
@@ -135,38 +139,24 @@ onMounted(async () => {
     return
   }
 
-  if (cachedInterpretation) {
-    interpretation.value = cachedInterpretation
-    isPayed.value = true
-    hasMounted.value = true
-    return
+  if (telegram.isTelegram.value) {
+    resultError.value = 'Выберите расклад и карты в Mini App.'
+  } else if (!devReadingEnabled.value) {
+    canOpenMiniApp.value = true
+  } else if (!currentSpread.value || !selectedCardsList.value.length) {
+    resultError.value = 'Сначала выберите расклад и карты.'
+  } else {
+    const savedDevInterpretation = localStorage.getItem('devInterpretation')
+    if (savedDevInterpretation) {
+      interpretation.value = savedDevInterpretation
+    } else {
+      await getInterpretation()
+      resultError.value = devReadingError.value
+      if (interpretation.value) localStorage.setItem('devInterpretation', interpretation.value)
+    }
   }
-
-  await getInterpretation()
-
-  // if (paymentId) {
-  //   try {
-  //     const res = await $fetch(`/api/check-payment?id=${paymentId}`)
-  //     if (res?.paid) {
-  //       isPayed.value = true
-  //       await getInterpretation()
-  //     }
-  //   } catch {
-  //     resultError.value = 'Не удалось проверить оплату. Проверьте интернет-соединение или детали платежа.'
-  //   }
-  // }
   hasMounted.value = true
 })
-
-watch(
-  interpretation,
-  (val) => {
-    if (typeof val === 'string' && val.trim()) {
-      localStorage?.setItem('interpretation', val)
-    }
-  },
-  { immediate: true }
-)
 </script>
 
 <template>
@@ -175,15 +165,22 @@ watch(
     :spread="currentSpread"
     @card-click="showCardDescription"
   />
-  <div v-if="isProcessingTelegramReading && !interpretation" class="mt-5 text-center">
-    Расклад формируется или восстанавливается. Не закрывайте Mini App.
+  <TextPreloader
+    v-if="!interpretation && (!hasMounted || isLoading || isProcessingTelegramReading)"
+    :message="loadingMessage || undefined"
+  />
+  <p v-else-if="resultError" class="mt-5 text-center" role="alert">{{ resultError }}</p>
+  <div v-else-if="canOpenMiniApp" class="mt-5 text-center">
+    <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
+    <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
   </div>
-  <div v-else-if="!isPayed && (resultError || hasMounted)" class="mt-5 text-center">
-    {{ resultError || (telegram.isTelegram.value ? 'Не удалось сформировать бесплатный расклад.' : 'Что-то пошло не так. Проверьте интернет-соединение или детали платежа.') }}
-  </div>
-  <div v-if="!interpretation && isPayed" class="mt-5 text-center">Формируем ответ, это займет немного времени</div>
-  <TextPreloader v-if="isLoading" />
   <SpreadInterpretation v-if="interpretation" :content="interpretation" />
+  <section
+    v-if="telegramResultReady && interpretation && telegram.isTelegram.value && telegram.user.value"
+    class="mx-auto mt-8 w-full max-w-xl rounded-2xl border border-primary/40 p-5"
+  >
+    <TelegramReferralShare />
+  </section>
 
   <Transition name="modal">
     <CardModal

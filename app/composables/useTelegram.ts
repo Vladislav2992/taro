@@ -35,6 +35,19 @@ export const useTelegram = () => {
   const referralError = useState<string | null>('telegram-referral-error', () => null)
   const accountRefreshing = useState('telegram-account-refreshing', () => false)
 
+  const accountLoading = computed(() => accountRefreshing.value && !user.value)
+  const setInitData = (value: string) => {
+    if (initData.value === value) return
+    initData.value = value
+    user.value = null
+    balance.value = null
+    authError.value = null
+    referralData.value = null
+    referralError.value = null
+    referralLoading.value = false
+    accountRefreshing.value = false
+  }
+
   const waitForInitialization = async () => {
     if (!import.meta.client || initialized.value) return
 
@@ -55,36 +68,42 @@ export const useTelegram = () => {
   const refreshReferralData = async () => {
     if (!import.meta.client || !isTelegram.value || !user.value || !initData.value || referralLoading.value) return
 
+    const requestInitData = initData.value
+    const requestUserId = user.value.id
+    const isCurrent = () => initData.value === requestInitData && user.value?.id === requestUserId
     referralLoading.value = true
     referralError.value = null
     try {
-      referralData.value = await $fetch<TelegramReferralData>('/api/telegram/referral', {
-        headers: { 'x-telegram-init-data': initData.value },
+      const data = await $fetch<TelegramReferralData>('/api/telegram/referral', {
+        headers: { 'x-telegram-init-data': requestInitData },
       })
+      if (isCurrent()) referralData.value = data
     } catch {
-      referralError.value = 'Не удалось загрузить приглашения.'
+      if (isCurrent()) referralError.value = 'Не удалось загрузить приглашения.'
     } finally {
-      referralLoading.value = false
+      if (isCurrent()) referralLoading.value = false
     }
   }
 
   const refreshAccount = async () => {
     if (!import.meta.client || !initData.value || accountRefreshing.value) return
 
+    const requestInitData = initData.value
     accountRefreshing.value = true
     try {
       const response = await $fetch<{ user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
         method: 'POST',
-        body: { initData: initData.value },
+        body: { initData: requestInitData },
       })
+      if (initData.value !== requestInitData) return
       user.value = response.user
       balance.value = response.freeReadingsBalance
       authError.value = null
-      await refreshReferralData()
+      void refreshReferralData()
     } catch {
-      authError.value = 'Не удалось обновить данные Telegram.'
+      if (initData.value === requestInitData) authError.value = 'Не удалось обновить данные Telegram.'
     } finally {
-      accountRefreshing.value = false
+      if (initData.value === requestInitData) accountRefreshing.value = false
     }
   }
 
@@ -101,9 +120,11 @@ export const useTelegram = () => {
     isTelegram,
     initialized,
     initData,
+    setInitData,
     user,
     balance,
     authError,
+    accountLoading,
     referralData,
     referralLoading,
     referralError,

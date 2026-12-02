@@ -31,10 +31,10 @@ const closePolicyModal = () => {
 }
 
 const emit = defineEmits<{
-  paySpread: []
+  requestReading: []
 }>()
 
-const goToPayment = () => {
+const requestReading = () => {
   if (
     !isPolicyChecked.value ||
     !isAgreementChecked.value ||
@@ -42,25 +42,23 @@ const goToPayment = () => {
   )
     return
 
-  emit('paySpread')
+  emit('requestReading')
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <div class="text-center">
-      Вы&nbsp;можете ознакомиться со&nbsp;значением карты, нажав на&nbsp;неё<br />
-      или получить развернутое трактование от ИИ<br />
+      Вы&nbsp;можете ознакомиться со&nbsp;значением карты, нажав на&nbsp;неё<br>
+      или получить развернутое трактование от ИИ<br>
       <template v-if="telegramFree">В Telegram первый подробный расклад бесплатный</template>
-      <template v-else>После успешной оплаты нажмите "Вернуться на сайт"<br />
-      и Вы получите детальный разбор</template>
     </div>
     <button
       :disabled="isDisabled"
       class="py-2 px-4 border rounded-2xl w-fit mx-auto transition-opacity cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
-      @click="goToPayment"
+      @click="requestReading"
     >
-      {{ telegramFree ? (telegramBalance === 0 ? 'Бесплатный расклад уже использован' : 'Получить бесплатный расклад') : 'Узнать подробнее за 249 ₽' }}
+      {{ telegramFree ? (telegramBalance === 0 ? 'Бесплатный расклад уже использован' : 'Получить бесплатный расклад') : 'Получить интерпретацию' }}
     </button>
     <div v-if="error" class="text-red-500 text-center">Что-то случилось, попробуйте ещё раз</div>
     <div class="checkbox-wrapper">

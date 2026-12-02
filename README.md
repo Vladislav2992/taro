@@ -38,6 +38,14 @@ yarn dev
 bun run dev
 ```
 
+For local generation in a regular browser, set `NUXT_ENABLE_DEV_READING=true` in
+your local environment and start `npm run dev`. Both the running server's
+development mode and this flag are required. The browser endpoint returns
+HTTP 403 in production, including production previews with the flag enabled.
+Keep the flag disabled when exposing a development server through a tunnel.
+The browser still lets visitors select spreads and cards and links to the Main
+Mini App when `TELEGRAM_BOT_USERNAME` or `NUXT_TELEGRAM_BOT_USERNAME` is configured.
+
 ## Telegram Mini App
 
 The client loads Telegram's official WebApp SDK. Server routes validate `Telegram.WebApp.initData` with the bot token and reject data older than one hour. The signed Telegram user ID is the identity used by the credits and referral tables.
@@ -62,7 +70,24 @@ Create the base `telegram_users` table using [`server/database/telegram-users.sq
 
 On first verified authorization, a new Telegram user receives one free credit. A valid `startapp=ref_<code>` parameter can associate the account with its inviter. The first successfully saved Telegram reading grants the inviter one credit. Credit balance changes and their ledger entries share a transaction. Failed generation returns the credit, and a completed result can be fetched again with the same reading ID.
 
-Telegram free readings use `POST /api/telegram/free-reading`. Browser and Telegram generation share the interpretation generator; payment processing remains separate. The browser YooKassa flow is intentionally commented out in the current working tree for Telegram testing and is not available through this branch's current spread-selection path.
+Telegram readings use `POST /api/telegram/free-reading`. Browser development
+and Telegram generation share the interpretation generator.
+
+### Planned Telegram Stars configuration
+
+| Package | Credits | Future private runtime variable | Test | Proposed commercial |
+| --- | ---: | --- | ---: | ---: |
+| `single` | 1 | `NUXT_STARS_PRICE_SINGLE` | 1 Star | 150 Stars |
+| `medium` | 3 | `NUXT_STARS_PRICE_MEDIUM` | 1 Star | 390 Stars |
+| `large` | 10 | `NUXT_STARS_PRICE_LARGE` | 1 Star | 990 Stars |
+
+The future server-side TypeScript catalog will own package IDs and credit counts.
+Prices will come from private Nuxt runtime config and must be positive integers.
+Use explicit test prices with a dedicated test bot and explicit commercial
+prices in production. Missing or invalid commercial configuration should disable
+order creation. The server will snapshot price and credit count in each order,
+using the package ID supplied by the client. Existing orders keep their terms
+when catalog prices change. These variables are reserved for the payment phase.
 
 ### Local Telegram run
 

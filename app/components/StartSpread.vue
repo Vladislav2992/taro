@@ -35,7 +35,8 @@ onBeforeMount(() => {
       <strong>Выберите расклад ниже</strong>, чтобы начать путешествие к самопознанию.
     </p>
     <div class="flex flex-wrap justify-center gap-2 mb-5">
-      <span v-if="isLoading" class="text-center">Loading...</span>
+      <TextPreloader v-if="isLoading" message="Загружаем расклады" />
+      <p v-else-if="!layouts.length" class="text-center" role="alert">Расклады недоступны. Попробуйте обновить страницу.</p>
       <div
         v-for="layout in layouts"
         v-else
