@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createJiti } from 'jiti'
+
+const jiti = createJiti(import.meta.url, { fsCache: false })
+const { createMockBackend, initialMockSettings } = await jiti.import('../app/mock/backend.ts')
+const auth = '/api/auth/telegram'
+const orders = '/api/telegram/stars/orders'
+const reading = '/api/telegram/free-reading'
+const packages = '/api/telegram/stars/packages'
+const settings = { ...initialMockSettings, delay: 0 }
+
+function fixture() {
+  const values = new Map([['spread', 'real-draft']])
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
+  let now = 1_000
+  const backend = createMockBackend(storage, () => now)
+  backend.configure(settings, 1)
+  return { backend, storage, advance: (ms) => { now += ms } }
+}
+
+test('mock reading spends once and survives reopening', async () => {
+  const { backend, storage } = fixture()
+  const [layout] = await backend.request('/layout?id=mock-focus')
+  const input = { method: 'POST', body: { layout, readingId: 'fixture-reading', cards: [{ name: 'Шут' }] } }
+  const first = await backend.request(reading, input)
+  assert.equal(first.freeReadingsBalance, 0)
+  assert.match(first.interpretation, /Шут/)
+  const reopened = createMockBackend(storage)
+  assert.deepEqual(await reopened.request(reading, input), first)
+  await assert.rejects(backend.request(reading, { ...input, body: { ...input.body, readingId: 'other' } }), { statusCode: 409 })
+  assert.equal(storage.getItem('spread'), 'real-draft')
+})
+
+test('mock order snapshots the price, retries the key and settles delayed payment once', async () => {
+  const { backend, advance } = fixture()
+  backend.configure({ ...settings, payment: 'lost' }, 0)
+  const input = { method: 'POST', body: { packageId: 'medium', requestKey: 'mock-key' } }
+  await assert.rejects(backend.request(orders, input), { statusCode: 502 })
+  backend.configure({ ...settings, prices: 'commercial', payment: 'delayed' }, 0)
+  assert.deepEqual((await backend.request(packages)).map((item) => item.amountXtr), [150, 390, 990])
+  const order = await backend.request(orders, input)
+  assert.equal(order.amountXtr, 1)
+  assert.equal(backend.confirmInvoice(order.invoiceUrl), 'pending')
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 0)
+  assert.equal((await backend.request(`${orders}/${order.orderId}`)).status, 'checkout_approved')
+  advance(24_000)
+  assert.equal((await backend.request(`${orders}/${order.orderId}`)).status, 'paid')
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 3)
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 3)
+  assert.equal((await backend.request(orders)).length, 1)
+})
+
+test('cancelled, failed and expired mock invoices leave credits unchanged', async () => {
+  const { backend } = fixture()
+  for (const payment of ['cancelled', 'failed', 'expired']) {
+    backend.configure({ ...settings, payment }, 1)
+    const order = await backend.request(orders, { method: 'POST', body: { packageId: 'single', requestKey: payment } })
+    if (payment === 'expired') assert.equal(order.invoiceUrl, null)
+    else assert.equal(backend.confirmInvoice(order.invoiceUrl), payment)
+    assert.equal((await backend.request(auth)).freeReadingsBalance, 1)
+  }
+})
+
+test('mock auth, referral and network failures are independently configurable', async () => {
+  const { backend } = fixture()
+  backend.configure({ ...settings, referral: 'error' }, 1)
+  await assert.rejects(backend.request('/api/telegram/referral'), { statusCode: 503 })
+  assert.equal((await backend.request(auth)).user.id, 'dev-playground')
+  backend.configure({ ...settings, auth: 'none' }, 1)
+  await assert.rejects(backend.request(auth), { statusCode: 401 })
+  backend.configure({ ...settings, network: 'error' }, 1)
+  await assert.rejects(backend.request('/layout'), { statusCode: 503 })
+})
+
+test('a balance refresh error preserves the paid order and its credits', async () => {
+  const { backend, advance } = fixture()
+  backend.configure({ ...settings, payment: 'balance-error' }, 0)
+  const order = await backend.request(orders, {
+    method: 'POST', body: { packageId: 'single', requestKey: 'refresh-error' },
+  })
+  assert.equal(backend.confirmInvoice(order.invoiceUrl), 'paid')
+  advance(1)
+  await assert.rejects(backend.request(auth), { statusCode: 503 })
+  assert.equal((await backend.request(`${orders}/${order.orderId}`)).status, 'paid')
+  backend.configure(settings, backend.snapshot().balance)
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 1)
+})

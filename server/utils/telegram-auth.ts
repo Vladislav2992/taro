@@ -66,13 +66,17 @@ export function validateTelegramInitData(initData: string, botToken: string): Ve
   return { id: normalizedId }
 }
 
-export function requireTelegramUser(event: H3Event): VerifiedTelegramUser {
+export function getTelegramBotToken(event: H3Event): string {
   const config = useRuntimeConfig(event)
   const botToken = config.telegramBotToken || process.env.TELEGRAM_BOT_TOKEN
   if (!botToken) {
     throw createError({ statusCode: 503, statusMessage: 'Telegram authentication is not configured' })
   }
+  return botToken
+}
 
+export function requireTelegramUser(event: H3Event): VerifiedTelegramUser {
+  const botToken = getTelegramBotToken(event)
   const initData = getHeader(event, 'x-telegram-init-data')
   if (!initData) {
     throw createError({ statusCode: 401, statusMessage: 'Telegram authentication required' })

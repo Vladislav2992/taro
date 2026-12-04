@@ -1,8 +1,12 @@
+import { taroStorage } from '../utils/taro-client'
 import type { TelegramWebApp } from '~/composables/useTelegram'
 
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin((nuxtApp) => {
   const telegram = useTelegram()
   const router = useRouter()
+  const starsModal = useTelegramStarsModal()
+  const cleanup = new AbortController()
+  nuxtApp.vueApp.onUnmount(() => cleanup.abort())
 
   const initializeTelegram = () => {
     const webApp = (window as Window & { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp
@@ -32,7 +36,7 @@ export default defineNuxtPlugin(() => {
           if (document.hidden) return
           telegram.setInitData(webApp.initData ?? '')
           void telegram.refreshAccount()
-        })
+        }, { signal: cleanup.signal })
       } else {
         telegram.authError.value = 'Telegram не передал данные для входа. Откройте приложение из чата с ботом.'
       }
@@ -40,20 +44,24 @@ export default defineNuxtPlugin(() => {
       const backButton = webApp.BackButton
       if (backButton) {
         const updateBackButton = (path: string) => {
-          if (path === '/') {
+          if (path === '/' && !starsModal.value) {
             backButton.hide()
             return
           }
           backButton.show()
         }
         const onBack = () => {
+          if (starsModal.value) {
+            starsModal.value = false
+            return
+          }
           const path = router.currentRoute.value.path
           if (path === '/result') {
             try {
-              const savedSpread = localStorage.getItem('spread')
+              const savedSpread = taroStorage().getItem('spread')
               const id = savedSpread ? JSON.parse(savedSpread)?.id : null
               if (id) {
-                localStorage.setItem('telegramResumeSpread', '1')
+                taroStorage().setItem('telegramResumeSpread', '1')
                 void router.push(`/spreads/${encodeURIComponent(id)}`)
                 return
               }
@@ -65,8 +73,11 @@ export default defineNuxtPlugin(() => {
         }
 
         backButton.onClick(onBack)
-        updateBackButton(router.currentRoute.value.path)
-        router.afterEach((to) => updateBackButton(to.path))
+        const stop = watch([() => router.currentRoute.value.path, starsModal], ([path]) => updateBackButton(path), { immediate: true })
+        cleanup.signal.addEventListener('abort', () => {
+          stop()
+          backButton.offClick?.(onBack)
+        }, { once: true })
       }
     }
 
@@ -102,10 +113,11 @@ export default defineNuxtPlugin(() => {
       if (pollId !== undefined) window.clearInterval(pollId)
       telegram.initialized.value = true
     }
-  }, { once: true })
+  }, { once: true, signal: cleanup.signal })
   script?.addEventListener('error', () => {
     if (pollId !== undefined) window.clearInterval(pollId)
     telegram.initialized.value = true
-  }, { once: true })
+  }, { once: true, signal: cleanup.signal })
   const pollId = window.setInterval(retryInitialization, 50)
+  cleanup.signal.addEventListener('abort', () => window.clearInterval(pollId), { once: true })
 })

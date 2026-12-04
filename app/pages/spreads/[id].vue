@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { taroStorage } from '../../utils/taro-client'
 import { onMounted, ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { shuffleCards } from '~/composables/shuffleCards'
@@ -7,6 +8,7 @@ const route = useRoute()
 const router = useRouter()
 const spreadId = route.params.id
 const telegram = useTelegram()
+const starsModal = useTelegramStarsModal()
 
 const layoutStore = useCardsLayout()
 const { fetchLayouts } = layoutStore
@@ -52,20 +54,26 @@ const requestReading = async () => {
   isSubmitting.value = true
   try {
     await telegram.waitForInitialization()
-    localStorage.setItem('spread', JSON.stringify(currentSpread.value))
-    localStorage.setItem('cards', JSON.stringify(selectedCards.value))
+    taroStorage().setItem('spread', JSON.stringify(currentSpread.value))
+    taroStorage().setItem('cards', JSON.stringify(selectedCards.value))
 
     if (telegram.isTelegram.value) {
       if (!telegram.initData.value) {
         readingError.value = true
         return
       }
-      localStorage.setItem('readingMode', 'telegram-free')
+      if (telegram.balance.value === 0) {
+        taroStorage().setItem('telegramResumeSpread', 'purchase')
+        starsModal.value = true
+        return
+      }
+      taroStorage().setItem('readingMode', 'telegram-free')
+      taroStorage().removeItem('telegramResumeSpread')
       await router.push('/result')
       return
     }
     if (devReadingEnabled.value) {
-      localStorage.removeItem('readingMode')
+      taroStorage().removeItem('readingMode')
       await router.push('/result')
     }
   } catch {
@@ -78,20 +86,22 @@ const requestReading = async () => {
 }
 
 onMounted(async () => {
+  if (taroStorage().getItem('telegramResumeSpread')) await telegram.waitForInitialization()
   let savedSpreadId: string | undefined
   try {
-    const savedSpread = localStorage.getItem('spread')
+    const savedSpread = taroStorage().getItem('spread')
     savedSpreadId = savedSpread ? JSON.parse(savedSpread)?.id : undefined
   } catch {
     savedSpreadId = undefined
   }
+  const resumeReason = taroStorage().getItem('telegramResumeSpread')
   const shouldResume = telegram.isTelegram.value
-    && localStorage.getItem('telegramResumeSpread') === '1'
+    && (resumeReason === '1' || resumeReason === 'purchase')
     && String(savedSpreadId) === String(spreadId)
-  localStorage.removeItem('telegramResumeSpread')
+  if (!shouldResume || resumeReason === '1') taroStorage().removeItem('telegramResumeSpread')
   if (shouldResume) {
     try {
-      const cards = JSON.parse(localStorage.getItem('cards') ?? '[]') as ICard[]
+      const cards = JSON.parse(taroStorage().getItem('cards') ?? '[]') as ICard[]
       resetSelectedCards()
       cards.forEach((card) => setSelectedCard(card))
     } catch {
@@ -99,8 +109,8 @@ onMounted(async () => {
     }
   } else {
     resetSelectedCards()
-    for (const key of ['spread', 'cards', 'devInterpretation', 'readingMode', 'telegramReadingId']) {
-      localStorage.removeItem(key)
+    for (const key of ['spread', 'cards', 'devInterpretation', 'readingMode', 'telegramReadingId', 'telegramReadingNeedsCredit']) {
+      taroStorage().removeItem(key)
     }
   }
 
@@ -126,8 +136,8 @@ useSeoMeta({
 
 <template>
   <div class="flex flex-col items-center gap-6 h-full w-full relative">
-    <NuxtLink v-if="!telegram.isTelegram.value" to="/" class="absolute rotate-180 left-0 opacity-50 hover:opacity-100 transition-opacity">
-      <IconArrow />
+    <NuxtLink to="/" class="absolute rotate-180 left-0 opacity-50 hover:opacity-100 transition-opacity">
+      <UiIconArrow />
     </NuxtLink>
 
     <h1 v-if="currentSpread" class="title text-2xl font-bold">
@@ -141,9 +151,9 @@ useSeoMeta({
       @card-click="showCardDescription" />
     <span v-if="currentSpread?.cardsCount" class="text-sm opacity-70">{{ selectedCards.length }}/{{ currentSpread?.cardsCount || 0 }}</span>
 
-    <TextPreloader v-if="layoutLoading" message="Загружаем расклад" />
+    <UiTextPreloader v-if="layoutLoading" message="Загружаем расклад" />
     <p v-else-if="layoutUnavailable" role="alert">Не удалось загрузить расклад.</p>
-    <TextPreloader
+    <UiTextPreloader
       v-else-if="isComplete && (!telegram.initialized.value || telegram.accountLoading.value)"
       message="Подключаемся к Telegram"
     />
@@ -152,7 +162,7 @@ useSeoMeta({
     </p>
     <SpreadAgreements
       v-else-if="isComplete && (telegram.isTelegram.value || devReadingEnabled)"
-      :disabled="isSubmitting || (telegram.isTelegram.value && telegram.balance.value === 0)"
+      :disabled="isSubmitting || (telegram.isTelegram.value && telegram.balance.value === null)"
       :error="readingError"
       :telegram-free="telegram.isTelegram.value"
       :telegram-balance="telegram.balance.value"
@@ -171,7 +181,7 @@ useSeoMeta({
     <SpreadFan v-if="cardsFan.length" :cards="cardsFan" @add-to-playground="addToPlayground" />
 
     <Transition name="modal">
-      <CardModal
+      <UiCardModal
         v-if="cardDetails"
         :card="cardDetails"
         :position-value="selectedCardPositionValue"

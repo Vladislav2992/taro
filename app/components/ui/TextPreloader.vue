@@ -71,7 +71,6 @@ onUnmounted(() => {
   align-items: center
   justify-content: center
   z-index: 999
-  background: #433a40d1
 .loader-content
   height: fit-content
   overflow: hidden
@@ -90,4 +89,8 @@ onUnmounted(() => {
   100%
     opacity: 0
     transform: translateY(100%)
+
+@media (prefers-reduced-motion: reduce)
+  .loader-content span
+    animation: none
 </style>

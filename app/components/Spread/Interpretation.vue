@@ -6,16 +6,18 @@ interface IInterpretationProps {
 }
 const props = defineProps<IInterpretationProps>()
 
-const md = new MarkdownIt()
-const html = md.render(props.content)
+const md = new MarkdownIt({ html: false })
+const html = computed(() => md.render(props.content))
 </script>
 
 <template>
-    <div v-html="html" class="interpretation py-10"></div>
+    <!-- eslint-disable-next-line vue/no-v-html -- MarkdownIt escapes raw HTML. -->
+    <div class="interpretation py-10" v-html="html" />
 </template>
 
 <style lang="sass">
 .interpretation
+    overflow-wrap: anywhere
     hr
         height: 12px !important
         color: transparent

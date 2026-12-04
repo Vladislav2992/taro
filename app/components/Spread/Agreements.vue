@@ -51,14 +51,14 @@ const requestReading = () => {
     <div class="text-center">
       Вы&nbsp;можете ознакомиться со&nbsp;значением карты, нажав на&nbsp;неё<br>
       или получить развернутое трактование от ИИ<br>
-      <template v-if="telegramFree">В Telegram первый подробный расклад бесплатный</template>
+      <template v-if="telegramFree">Доступно раскладов: {{ telegramBalance ?? '…' }}</template>
     </div>
     <button
       :disabled="isDisabled"
-      class="py-2 px-4 border rounded-2xl w-fit mx-auto transition-opacity cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+      class="btn"
       @click="requestReading"
     >
-      {{ telegramFree ? (telegramBalance === 0 ? 'Бесплатный расклад уже использован' : 'Получить бесплатный расклад') : 'Получить интерпретацию' }}
+      {{ telegramFree ? (telegramBalance === 0 ? 'Пополнить баланс' : 'Получить расклад за 1 кредит') : 'Получить интерпретацию' }}
     </button>
     <div v-if="error" class="text-red-500 text-center">Что-то случилось, попробуйте ещё раз</div>
     <div class="checkbox-wrapper">
@@ -109,11 +109,11 @@ const requestReading = () => {
   </div>
 
   <Transition name="modal">
-    <AppModal v-if="isModalOpen" @close="closePolicyModal">
+    <UiAppModal v-if="isModalOpen" @close="closePolicyModal">
       <DocumentsPolicy v-if="isPolicyOpen" />
       <DocumentsAgreement v-else-if="isAgreementOpen" />
       <DocumentsOferta v-else-if="isOfertaOpen" />
-    </AppModal>
+    </UiAppModal>
   </Transition>
 </template>
 

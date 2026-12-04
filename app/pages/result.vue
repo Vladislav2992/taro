@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { taroFetch, taroStorage } from '../utils/taro-client'
 import type { ICard, ICardLayout } from '~~/shared/types'
 import {
   getConfirmedTelegramReadingState,
@@ -21,6 +22,8 @@ const loadingMessage = ref('Подключаемся к Telegram')
 const resultError = ref<string | null>(null)
 const isProcessingTelegramReading = ref(false)
 const telegram = useTelegram()
+const starsModal = useTelegramStarsModal()
+const needsCredit = ref(false)
 
 const selectedCardPositionValue = computed((): string => {
   if (typeof selectedCardPosition.value !== 'number' || !currentSpread.value) return ''
@@ -55,13 +58,13 @@ const getTelegramReadingError = (error: unknown) => {
     return { readingState, message: 'Расклад ещё обрабатывается. Попытка сохранена; откройте этот экран позже, чтобы получить результат.' }
   }
   if (readingState === 'refunded') {
-    return { readingState, message: 'Не удалось сформировать расклад. Бесплатный кредит возвращён, начните новую попытку.' }
+    return { readingState, message: 'Не удалось сформировать расклад. Попробуйте начать новую попытку.' }
   }
   if (readingState === 'id_conflict') {
     return { readingState, message: 'Идентификатор расклада уже принадлежит другой попытке. Начните новый расклад.' }
   }
-  if (statusCode === 409) {
-    return { readingState, message: 'Бесплатные расклады закончились.' }
+  if (readingState === 'insufficient_credit') {
+    return { readingState, message: 'Для этого расклада нужен один кредит. Выбранные карты сохранены.' }
   }
   if (statusCode === 401) {
     return { readingState, message: 'Сеанс Telegram устарел. Закройте Mini App и снова откройте его из чата с ботом.' }
@@ -73,13 +76,75 @@ const getTelegramReadingError = (error: unknown) => {
   return { readingState, message: 'Не удалось подтвердить результат. Идентификатор попытки сохранён; повторите позже.' }
 }
 
+async function requestTelegramReading() {
+  if (isProcessingTelegramReading.value) return
+  const initData = telegram.initData.value
+  if (!telegram.isTelegram.value || !initData) {
+    resultError.value = 'Откройте этот расклад через Telegram, чтобы подтвердить пользователя.'
+    return
+  }
+  const readingId = getOrCreateTelegramReadingId(taroStorage(), () => crypto.randomUUID())
+  loadingMessage.value = ''
+  resultError.value = null
+  try {
+    isProcessingTelegramReading.value = true
+    const result = await runWithTelegramStateRefreshOnError(
+      () => requestTelegramReadingWithRecovery(
+        () => taroFetch<{
+          status: 'completed' | 'processing'
+          interpretation?: string
+          freeReadingsBalance?: number
+          readingId?: string
+          retryAfterMs?: number
+        }>('/api/telegram/free-reading', {
+          method: 'POST',
+          headers: { 'x-telegram-init-data': initData },
+          body: {
+            cards: selectedCardsList.value,
+            layout: currentSpread.value,
+            question: 'Что означает этот расклад?',
+            readingId,
+          },
+        }),
+        { onProcessing: () => { loadingMessage.value = 'Восстанавливаем расклад' } },
+      ),
+      telegram.refreshAccount,
+    )
+    if (telegram.initData.value !== initData) return
+    if (typeof result.interpretation !== 'string' || typeof result.freeReadingsBalance !== 'number') {
+      throw new Error('Telegram reading response is incomplete')
+    }
+    taroStorage().removeItem('telegramReadingNeedsCredit')
+    needsCredit.value = false
+    interpretation.value = result.interpretation
+    telegram.balance.value = result.freeReadingsBalance
+    telegramResultReady.value = true
+    void telegram.refreshReferralData()
+  } catch (error: unknown) {
+    if (telegram.initData.value !== initData) return
+    const { readingState, message } = getTelegramReadingError(error)
+    if (readingState === 'refunded' || readingState === 'id_conflict') {
+      taroStorage().removeItem('telegramReadingId')
+      taroStorage().removeItem('telegramReadingNeedsCredit')
+      needsCredit.value = false
+    }
+    if (readingState === 'insufficient_credit') {
+      needsCredit.value = true
+      taroStorage().setItem('telegramReadingNeedsCredit', readingId)
+    }
+    resultError.value = message
+  } finally {
+    isProcessingTelegramReading.value = false
+  }
+}
+
 onMounted(async () => {
   await telegram.waitForInitialization()
   loadingMessage.value = ''
   resetSelectedCards()
-  const spread = localStorage?.getItem('spread')
-  const cards = localStorage?.getItem('cards')
-  const readingMode = localStorage?.getItem('readingMode')
+  const spread = taroStorage()?.getItem('spread')
+  const cards = taroStorage()?.getItem('cards')
+  const readingMode = taroStorage()?.getItem('readingMode')
 
   if (spread) {
     const savedSpread = safeJsonParse<ICardLayout | null>(spread, null)
@@ -90,50 +155,12 @@ onMounted(async () => {
   }
   
   if (readingMode === 'telegram-free') {
-    if (!telegram.isTelegram.value || !telegram.initData.value) {
-      resultError.value = 'Откройте этот расклад через Telegram, чтобы подтвердить пользователя.'
+    const readingId = taroStorage().getItem('telegramReadingId')
+    if (readingId && taroStorage().getItem('telegramReadingNeedsCredit') === readingId) {
+      needsCredit.value = true
+      resultError.value = 'Выбранные карты сохранены. Продолжите, когда будет доступен кредит.'
     } else {
-      try {
-        const readingId = getOrCreateTelegramReadingId(localStorage, () => crypto.randomUUID())
-        isProcessingTelegramReading.value = true
-        const result = await runWithTelegramStateRefreshOnError(
-          () => requestTelegramReadingWithRecovery(
-            () => $fetch<{
-              status: 'completed' | 'processing'
-              interpretation?: string
-              freeReadingsBalance?: number
-              readingId?: string
-              retryAfterMs?: number
-            }>('/api/telegram/free-reading', {
-              method: 'POST',
-              headers: { 'x-telegram-init-data': telegram.initData.value },
-              body: {
-                cards: selectedCardsList.value,
-                layout: currentSpread.value,
-                question: 'Что означает этот расклад?',
-                readingId,
-              },
-            }),
-            { onProcessing: () => { loadingMessage.value = 'Восстанавливаем расклад' } },
-          ),
-          telegram.refreshAccount,
-        )
-        isProcessingTelegramReading.value = false
-        if (typeof result.interpretation !== 'string' || typeof result.freeReadingsBalance !== 'number') {
-          throw new Error('Telegram reading response is incomplete')
-        }
-        interpretation.value = result.interpretation
-        telegram.balance.value = result.freeReadingsBalance
-        telegramResultReady.value = true
-        void telegram.refreshReferralData()
-      } catch (error: unknown) {
-        isProcessingTelegramReading.value = false
-        const { readingState, message } = getTelegramReadingError(error)
-        if (readingState === 'refunded' || readingState === 'id_conflict') {
-          localStorage.removeItem('telegramReadingId')
-        }
-        resultError.value = message
-      }
+      await requestTelegramReading()
     }
     hasMounted.value = true
     return
@@ -146,13 +173,13 @@ onMounted(async () => {
   } else if (!currentSpread.value || !selectedCardsList.value.length) {
     resultError.value = 'Сначала выберите расклад и карты.'
   } else {
-    const savedDevInterpretation = localStorage.getItem('devInterpretation')
+    const savedDevInterpretation = taroStorage().getItem('devInterpretation')
     if (savedDevInterpretation) {
       interpretation.value = savedDevInterpretation
     } else {
       await getInterpretation()
       resultError.value = devReadingError.value
-      if (interpretation.value) localStorage.setItem('devInterpretation', interpretation.value)
+      if (interpretation.value) taroStorage().setItem('devInterpretation', interpretation.value)
     }
   }
   hasMounted.value = true
@@ -165,7 +192,7 @@ onMounted(async () => {
     :spread="currentSpread"
     @card-click="showCardDescription"
   />
-  <TextPreloader
+  <UiTextPreloader
     v-if="!interpretation && (!hasMounted || isLoading || isProcessingTelegramReading)"
     :message="loadingMessage || undefined"
   />
@@ -174,16 +201,22 @@ onMounted(async () => {
     <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
     <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
   </div>
+  <div v-if="needsCredit && telegram.isTelegram.value && telegram.user.value && !isProcessingTelegramReading" class="mt-3 text-center">
+    <button
+      v-if="telegram.balance.value !== null && telegram.balance.value > 0"
+      type="button" class="rounded-xl border px-4 py-2" @click="requestTelegramReading"
+    >Продолжить расклад за 1 кредит</button>
+    <button v-else type="button" class="rounded-xl border px-4 py-2" @click="starsModal = true">Пополнить баланс</button>
+  </div>
   <SpreadInterpretation v-if="interpretation" :content="interpretation" />
-  <section
+  <TelegramCreditBalance v-if="telegramResultReady" class="mt-6" />
+  <TelegramReferralShare
     v-if="telegramResultReady && interpretation && telegram.isTelegram.value && telegram.user.value"
-    class="mx-auto mt-8 w-full max-w-xl rounded-2xl border border-primary/40 p-5"
-  >
-    <TelegramReferralShare />
-  </section>
+    class="mx-auto mt-4 w-full max-w-md"
+  />
 
   <Transition name="modal">
-    <CardModal
+    <UiCardModal
       v-if="cardDetails"
       :card="cardDetails"
       :position-value="selectedCardPositionValue"

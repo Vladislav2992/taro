@@ -17,7 +17,7 @@ const addCard = (card: ICard) => {
 
 <template>
     <div class="flex relative w-full max-w-4xl h-50">
-      <CardItem
+      <UiCardItem
           v-for="card in cards" :key="card.id" :card="card" :class="[
           'shuffled',
           { added: card.isAdded },
@@ -93,4 +93,9 @@ $fan-angle: 160deg
   100%
     transform: translateX(-50%) rotate(var(--fan-rotate))
     z-index: 1
+
+@media (prefers-reduced-motion: reduce)
+  .shuffled:nth-child(n)
+    animation: none
+    transform: translateX(-50%) rotate(var(--fan-rotate))
 </style>

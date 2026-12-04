@@ -1,5 +1,6 @@
 import { validateTelegramInitData } from '../../utils/telegram-auth'
 import { useDatabase } from '../../utils/database'
+import { getAvailableTelegramCreditBalance } from '../../utils/telegram-credits'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
@@ -43,16 +44,17 @@ export default defineEventHandler(async (event) => {
       }
     }
     await tx`UPDATE telegram_users SET last_activity_at = NOW() WHERE telegram_id = ${user.id}`
-    const [record] = await tx<{ free_readings_balance: number }[]>`
-      SELECT free_readings_balance FROM telegram_users WHERE telegram_id = ${user.id}
-    `
-    return record
+    return getAvailableTelegramCreditBalance(tx, user.id)
+  }).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === '42P01'
+      && error.message.includes('"telegram_stars_orders"')) {
+      throw createError({ statusCode: 503, statusMessage: 'Telegram credit database migration is required' })
+    }
+    throw error
   })
-
-  if (!result) throw createError({ statusCode: 500, statusMessage: 'Telegram user could not be loaded' })
 
   return {
     user,
-    freeReadingsBalance: result.free_readings_balance,
+    freeReadingsBalance: result,
   }
 })

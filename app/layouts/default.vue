@@ -15,11 +15,13 @@ useSeoMeta({
       <main class="">
         <slot />
       </main>
-      <UiAppFooter />      
+      <!-- <UiAppFooter /> -->
     </div>
 </template>
 
 <style lang="sass">
 main 
+  display: flex
+  flex-direction: column
   flex: 1 1 auto
 </style>

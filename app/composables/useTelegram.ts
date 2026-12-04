@@ -1,5 +1,7 @@
+import { taroFetch } from '../utils/taro-client'
 interface TelegramUser {
   id: string
+  firstName?: string
 }
 
 interface TelegramReferralData {
@@ -13,6 +15,7 @@ interface TelegramWebApp {
   colorScheme?: 'light' | 'dark'
   themeParams?: Record<string, string>
   openTelegramLink?: (url: string) => void
+  openInvoice?: (url: string, callback: (status: TelegramInvoiceStatus) => void) => void
   BackButton?: {
     show: () => void
     hide: () => void
@@ -22,6 +25,8 @@ interface TelegramWebApp {
   ready?: () => void
   expand?: () => void
 }
+
+type TelegramInvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending'
 
 export const useTelegram = () => {
   const isTelegram = useState('telegram-is-telegram', () => false)
@@ -74,7 +79,7 @@ export const useTelegram = () => {
     referralLoading.value = true
     referralError.value = null
     try {
-      const data = await $fetch<TelegramReferralData>('/api/telegram/referral', {
+      const data = await taroFetch<TelegramReferralData>('/api/telegram/referral', {
         headers: { 'x-telegram-init-data': requestInitData },
       })
       if (isCurrent()) referralData.value = data
@@ -86,22 +91,24 @@ export const useTelegram = () => {
   }
 
   const refreshAccount = async () => {
-    if (!import.meta.client || !initData.value || accountRefreshing.value) return
+    if (!import.meta.client || !initData.value || accountRefreshing.value) return false
 
     const requestInitData = initData.value
     accountRefreshing.value = true
     try {
-      const response = await $fetch<{ user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
+      const response = await taroFetch<{ user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
         method: 'POST',
         body: { initData: requestInitData },
       })
-      if (initData.value !== requestInitData) return
+      if (initData.value !== requestInitData) return false
       user.value = response.user
       balance.value = response.freeReadingsBalance
       authError.value = null
       void refreshReferralData()
+      return true
     } catch {
       if (initData.value === requestInitData) authError.value = 'Не удалось обновить данные Telegram.'
+      return false
     } finally {
       if (initData.value === requestInitData) accountRefreshing.value = false
     }
@@ -135,4 +142,4 @@ export const useTelegram = () => {
   }
 }
 
-export type { TelegramWebApp }
+export type { TelegramWebApp, TelegramInvoiceStatus }

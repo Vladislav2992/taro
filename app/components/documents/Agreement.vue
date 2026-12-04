@@ -3,6 +3,7 @@ const url = useRequestURL()
 </script>
 
 <template>
+    <div class="document">
     <h1 class="text-center uppercase font-bold">СОГЛАСИЕ ПОЛЬЗОВАТЕЛЯ НА ОБРАБОТКУ ПЕРСОНАЛЬНЫХ ДАННЫХ</h1>
 <h2 class="text-center">в целях получения доступа к функционалу Сервиса на Сайте</h2>
 
@@ -107,4 +108,5 @@ const url = useRequestURL()
 <h3>Реквизиты Оператора</h3>
 <p>Гражданин РФ Сидоров Владислав Владимирович (Самозанятый)<br>
 ИНН 165051535815</p>
+</div>
 </template>
