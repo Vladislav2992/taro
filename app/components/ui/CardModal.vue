@@ -14,7 +14,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <AppModal
+  <UiAppModal
     v-if="card"
    @click="emit('close')"
   >
@@ -31,6 +31,6 @@ const emit = defineEmits<{
         </h2>
 
         {{ !card.isReversed ? card.upright : card.reversed }}
-  </AppModal>
+  </UiAppModal>
 
 </template>

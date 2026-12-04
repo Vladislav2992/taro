@@ -6,7 +6,8 @@ import {
   applyTelegramCredit,
   completeTelegramReadingInTransaction,
   getCompletedTelegramReading,
-  hasTelegramCreditOperation,
+  getAvailableTelegramCreditBalance,
+  isTelegramReadingCompensated,
   isTelegramReadingIdOwnedByAnotherUser,
   refundTelegramReadingInTransaction,
   TelegramCreditBalanceError,
@@ -51,14 +52,11 @@ export default defineEventHandler(async (event) => {
 
   const completedInterpretation = await getCompletedTelegramReading(sql, user.id, readingId)
   if (completedInterpretation) {
-    const [balance] = await sql<{ free_readings_balance: number }[]>`
-      SELECT free_readings_balance FROM telegram_users WHERE telegram_id = ${user.id}
-    `
     return {
       status: 'completed' as const,
       interpretation: completedInterpretation,
       readingId,
-      freeReadingsBalance: balance?.free_readings_balance ?? 0,
+      freeReadingsBalance: await getAvailableTelegramCreditBalance(sql, user.id),
     }
   }
 
@@ -90,18 +88,15 @@ export default defineEventHandler(async (event) => {
 
       const savedBeforeGeneration = await getCompletedTelegramReading(tx, user.id, readingId)
       if (savedBeforeGeneration) {
-        const [balance] = await tx<{ free_readings_balance: number }[]>`
-          SELECT free_readings_balance FROM telegram_users WHERE telegram_id = ${user.id}
-        `
         return {
           status: 'completed',
           interpretation: savedBeforeGeneration,
           readingId,
-          freeReadingsBalance: balance?.free_readings_balance ?? 0,
+          freeReadingsBalance: await getAvailableTelegramCreditBalance(tx, user.id),
         }
       }
 
-      if (await hasTelegramCreditOperation(tx, `refund:${user.id}:${readingId}`)) {
+      if (await isTelegramReadingCompensated(tx, user.id, readingId)) {
         return { status: 'refunded', reason: 'already_refunded' }
       }
 
@@ -120,20 +115,17 @@ export default defineEventHandler(async (event) => {
         const refundResult = await refundTelegramReadingInTransaction(tx, user.id, readingId)
         if (refundResult.completed) {
           const savedInterpretation = await getCompletedTelegramReading(tx, user.id, readingId)
-          const [balance] = await tx<{ free_readings_balance: number }[]>`
-            SELECT free_readings_balance FROM telegram_users WHERE telegram_id = ${user.id}
-          `
           if (savedInterpretation) {
             return {
               status: 'completed',
               interpretation: savedInterpretation,
               readingId,
-              freeReadingsBalance: balance?.free_readings_balance ?? 0,
+              freeReadingsBalance: await getAvailableTelegramCreditBalance(tx, user.id),
             }
           }
         }
-        if (refundResult.refunded || await hasTelegramCreditOperation(tx, `refund:${user.id}:${readingId}`)) {
-          console.error('Telegram free reading generation failed; credit refund committed', {
+        if (refundResult.refunded || await isTelegramReadingCompensated(tx, user.id, readingId)) {
+          console.error('Telegram free reading generation failed; credit disposition recorded', {
             readingId,
             error: error instanceof Error ? error.message : String(error),
           })
@@ -157,14 +149,11 @@ export default defineEventHandler(async (event) => {
       }
 
       const savedInterpretation = await getCompletedTelegramReading(tx, user.id, readingId)
-      const [balance] = await tx<{ free_readings_balance: number }[]>`
-        SELECT free_readings_balance FROM telegram_users WHERE telegram_id = ${user.id}
-      `
       return {
         status: 'completed',
         interpretation: savedInterpretation ?? interpretation,
         readingId,
-        freeReadingsBalance: balance?.free_readings_balance ?? 0,
+        freeReadingsBalance: await getAvailableTelegramCreditBalance(tx, user.id),
       }
     })
     if (finalizationStartedAt !== null) {
@@ -199,8 +188,8 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: outcome.reason === 'id_conflict' ? 409 : 502,
       statusMessage: outcome.reason === 'id_conflict'
-        ? 'Reading ID belongs to another Telegram user; this attempt was refunded'
-        : 'Failed to generate free reading; the credit was refunded',
+        ? 'Reading ID belongs to another Telegram user; this attempt was closed'
+        : 'Failed to generate free reading; the attempt was closed',
       data: { readingState: 'refunded', reason: outcome.reason, readingId },
     })
   }

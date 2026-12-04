@@ -17,7 +17,7 @@ const addCard = (card: ICard) => {
 
 <template>
     <div class="flex relative w-full max-w-4xl h-50">
-      <CardItem
+      <UiCardItem
           v-for="card in cards" :key="card.id" :card="card" :class="[
           'shuffled',
           { added: card.isAdded },
@@ -42,12 +42,13 @@ $fan-angle: 160deg
     transform: scale(2) translate(-50%, -50%)
 .shuffled
   position: absolute
-  left: 50%
-  bottom: 15%
+  left: 57%
+  bottom: 30%
   transform: translateX(200%)
   transform-origin: bottom center
   animation-fill-mode: forwards
   will-change: transform
+  transform-origin: 20% 130%
   &.added
     opacity: 0
     visibility: hidden
@@ -57,7 +58,7 @@ $fan-angle: 160deg
     $delay: ($cards - $i + 1) * $delay-step
     $fan-delay: $delay + .8s * $shuffle-count + .8s
     $angle-step: calc($fan-angle / ($cards - 1))
-    $rotate-angle: calc(-1 * $fan-angle / 2) + ($i - 1) * $angle-step
+    $rotate-angle: calc(-1 * $fan-angle / 1.65) + ($i - 1) * $angle-step
     --fan-rotate: #{$rotate-angle}
 
     @if $i == $cards
@@ -93,4 +94,9 @@ $fan-angle: 160deg
   100%
     transform: translateX(-50%) rotate(var(--fan-rotate))
     z-index: 1
+
+@media (prefers-reduced-motion: reduce)
+  .shuffled:nth-child(n)
+    animation: none
+    transform: translateX(-50%) rotate(var(--fan-rotate))
 </style>

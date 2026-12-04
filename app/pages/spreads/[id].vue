@@ -1,15 +1,21 @@
 <script setup lang="ts">
+import { taroStorage } from '../../utils/taro-client'
 import { onMounted, ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { shuffleCards } from '~/composables/shuffleCards'
 import type { ICard, IFanCard } from '~~/shared/types'
-// import type { Payment } from '@a2seven/yoo-checkout'
 const route = useRoute()
 const router = useRouter()
 const spreadId = route.params.id
 const telegram = useTelegram()
+const starsModal = useTelegramStarsModal()
 
-const { fetchLayouts } = useCardsLayout()
+const layoutStore = useCardsLayout()
+const { fetchLayouts } = layoutStore
+const { isLoading: layoutLoading } = storeToRefs(layoutStore)
+const layoutUnavailable = ref(false)
+const devReadingEnabled = useState<boolean>('dev-reading-enabled')
+const miniAppUrl = useState<string>('telegram-mini-app-url')
 const { cards } = storeToRefs(useCardsStore())
 const { setSelectedCard, setCurrentSpread, resetSelectedCards  } = useCurrentSpreadStore()
 const { selectedCardsList: selectedCards, currentSpread } = storeToRefs(useCurrentSpreadStore())
@@ -17,8 +23,22 @@ const { selectedCardsList: selectedCards, currentSpread } = storeToRefs(useCurre
 const { showCardDescription, closeCardDescription } = useCardDatailsModalStore()
 const { cardDetails, selectedCardPosition } = storeToRefs(useCardDatailsModalStore())
 const cardsFan = ref<IFanCard[]>([])
-const isPayBtnDisabled = ref(false)
-const isPaymentError = ref(false)
+const isSubmitting = ref(false)
+const readingError = ref(false)
+const rulesOpen = ref(false)
+const rulesButton = useTemplateRef<HTMLButtonElement>('rulesButton')
+const rulesTitle = useTemplateRef<HTMLElement>('rulesTitle')
+
+async function openRules() {
+  rulesOpen.value = true
+  await nextTick()
+  rulesTitle.value?.closest('[role="dialog"]')?.querySelector('button')?.focus()
+}
+
+function closeRules() {
+  rulesOpen.value = false
+  rulesButton.value?.focus()
+}
 
 const selectedCardPositionValue = computed((): string => {
   if (typeof selectedCardPosition.value !== 'number' || !currentSpread.value) return ''
@@ -44,59 +64,58 @@ const addToPlayground = (card: ICard) => {
   if (isComplete.value) cardsFan.value = []
 }
 
-const paySpread = async () => {
-  isPayBtnDisabled.value = true
+const requestReading = async () => {
+  isSubmitting.value = true
   try {
     await telegram.waitForInitialization()
-    localStorage.setItem('spread', JSON.stringify(currentSpread.value))
-    localStorage.setItem('cards', JSON.stringify(selectedCards.value))
+    taroStorage().setItem('spread', JSON.stringify(currentSpread.value))
+    taroStorage().setItem('cards', JSON.stringify(selectedCards.value))
 
     if (telegram.isTelegram.value) {
       if (!telegram.initData.value) {
-        isPaymentError.value = true
+        readingError.value = true
         return
       }
-      localStorage.setItem('readingMode', 'telegram-free')
+      if (telegram.balance.value === 0) {
+        taroStorage().setItem('telegramResumeSpread', 'purchase')
+        starsModal.value = true
+        return
+      }
+      taroStorage().setItem('readingMode', 'telegram-free')
+      taroStorage().removeItem('telegramResumeSpread')
       await router.push('/result')
       return
     }
-    localStorage.removeItem('readingMode')
-    router.push('/result')
-    // const res: Payment = await $fetch('/api/create-payment', {
-    //   method: 'POST',
-    //   body: {
-    //     amount: '249.00',
-    //     description: currentSpread.value?.description,
-    //   }
-    // })
-    // if (!res) return
-    // isPaymentError.value = false
-    // localStorage.setItem('paymentId', res?.id)
-    // window.location.href = res?.confirmation?.confirmation_url || '/'
+    if (devReadingEnabled.value) {
+      taroStorage().removeItem('readingMode')
+      await router.push('/result')
+    }
   } catch {
-    isPaymentError.value = true
+    readingError.value = true
   }
   finally {
-    isPayBtnDisabled.value = false
+    isSubmitting.value = false
   }
 
 }
 
 onMounted(async () => {
+  if (taroStorage().getItem('telegramResumeSpread')) await telegram.waitForInitialization()
   let savedSpreadId: string | undefined
   try {
-    const savedSpread = localStorage.getItem('spread')
+    const savedSpread = taroStorage().getItem('spread')
     savedSpreadId = savedSpread ? JSON.parse(savedSpread)?.id : undefined
   } catch {
     savedSpreadId = undefined
   }
+  const resumeReason = taroStorage().getItem('telegramResumeSpread')
   const shouldResume = telegram.isTelegram.value
-    && localStorage.getItem('telegramResumeSpread') === '1'
+    && (resumeReason === '1' || resumeReason === 'purchase')
     && String(savedSpreadId) === String(spreadId)
-  localStorage.removeItem('telegramResumeSpread')
+  if (!shouldResume || resumeReason === '1') taroStorage().removeItem('telegramResumeSpread')
   if (shouldResume) {
     try {
-      const cards = JSON.parse(localStorage.getItem('cards') ?? '[]') as ICard[]
+      const cards = JSON.parse(taroStorage().getItem('cards') ?? '[]') as ICard[]
       resetSelectedCards()
       cards.forEach((card) => setSelectedCard(card))
     } catch {
@@ -104,13 +123,18 @@ onMounted(async () => {
     }
   } else {
     resetSelectedCards()
-    for (const key of ['spread', 'cards', 'paymentId', 'interpretation', 'readingMode', 'telegramReadingId']) {
-      localStorage.removeItem(key)
+    for (const key of ['spread', 'cards', 'devInterpretation', 'readingMode', 'telegramReadingId', 'telegramReadingNeedsCredit']) {
+      taroStorage().removeItem(key)
     }
   }
 
-  const data = await fetchLayouts(`id=${spreadId}`)
-  setCurrentSpread(data[0])
+  setCurrentSpread(null)
+  const [layout] = await fetchLayouts(`id=${spreadId}`)
+  if (!layout) {
+    layoutUnavailable.value = true
+    return
+  }
+  setCurrentSpread(layout)
   const selectedIds = new Set(selectedCards.value.map((card) => card.id))
   const remainingCards = cards.value.filter((card) => !selectedIds.has(card.id))
   cardsFan.value = selectedCards.value.length >= (currentSpread.value?.cardsCount ?? 0)
@@ -126,13 +150,25 @@ useSeoMeta({
 
 <template>
   <div class="flex flex-col items-center gap-6 h-full w-full relative">
-    <NuxtLink v-if="!telegram.isTelegram.value" to="/" class="absolute rotate-180 left-0 opacity-50 hover:opacity-100 transition-opacity">
-      <IconArrow />
+    <NuxtLink to="/" class="absolute rotate-180 left-0 opacity-50 hover:opacity-100 transition-opacity">
+      <UiIconArrow />
     </NuxtLink>
 
     <h1 v-if="currentSpread" class="title text-2xl font-bold">
       {{ currentSpread.name }}
     </h1>
+
+    <button
+      v-if="currentSpread"
+      ref="rulesButton"
+      type="button"
+      aria-label="Правила расклада"
+      aria-haspopup="dialog"
+      class="absolute right-0 cursor-pointer opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+      @click="openRules"
+    >
+      <UiQuestionIcon class="rules-icon" aria-hidden="true" />
+    </button>
 
     <SpreadPlaygroundArea
       v-if="currentSpread"
@@ -141,24 +177,50 @@ useSeoMeta({
       @card-click="showCardDescription" />
     <span v-if="currentSpread?.cardsCount" class="text-sm opacity-70">{{ selectedCards.length }}/{{ currentSpread?.cardsCount || 0 }}</span>
 
+    <AppPreloader v-if="layoutLoading" message="Загружаем расклад" />
+    <p v-else-if="layoutUnavailable" role="alert">Не удалось загрузить расклад.</p>
+    <AppPreloader
+      v-else-if="isComplete && (!telegram.initialized.value || telegram.accountLoading.value)"
+      message="Подключаемся к Telegram"
+    />
+    <p v-else-if="isComplete && telegram.isTelegram.value && !telegram.user.value" role="alert">
+      {{ telegram.authError.value || 'Не удалось подтвердить аккаунт Telegram.' }}
+    </p>
     <SpreadAgreements
-      v-if="isComplete"
-      :disabled="isPayBtnDisabled || (telegram.isTelegram.value && telegram.balance.value === 0)"
-      :error="isPaymentError"
+      v-else-if="isComplete && (telegram.isTelegram.value || devReadingEnabled)"
+      :disabled="isSubmitting || (telegram.isTelegram.value && telegram.balance.value === null)"
+      :error="readingError"
       :telegram-free="telegram.isTelegram.value"
       :telegram-balance="telegram.balance.value"
-      @pay-spread="paySpread"
+      @request-reading="requestReading"
     />
 
-    <div v-else class="text-center">
-      Выберите карты из веера и они займут свои позиции в раскладе<br>
-      Коснитесь открытой карты, чтобы узнать её значение.
+    <div v-else-if="isComplete" class="text-center">
+      <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
+      <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
     </div>
-
     <SpreadFan v-if="cardsFan.length" :cards="cardsFan" @add-to-playground="addToPlayground" />
 
+    <Teleport to="body">
+      <Transition name="modal">
+        <UiAppModal
+          v-if="rulesOpen"
+          labelledby="spread-rules-title"
+          @close="closeRules"
+          @keydown.esc.stop.prevent="closeRules"
+          @keydown.tab.prevent
+        >
+          <div class="space-y-3 text-center">
+            <h2 id="spread-rules-title" ref="rulesTitle" class="text-xl">Правила расклада</h2>
+            <p>Выберите карты из веера, и они займут свои позиции в раскладе.</p>
+            <p>Коснитесь открытой карты, чтобы узнать её значение.</p>
+          </div>
+        </UiAppModal>
+      </Transition>
+    </Teleport>
+
     <Transition name="modal">
-      <CardModal
+      <UiCardModal
         v-if="cardDetails"
         :card="cardDetails"
         :position-value="selectedCardPositionValue"
@@ -166,3 +228,24 @@ useSeoMeta({
     </Transition>
   </div>
 </template>
+
+<style scoped>
+.rules-icon {
+  animation: rules-icon-turn 7s ease-in-out 7s infinite;
+}
+
+@keyframes rules-icon-turn {
+  0% {
+    transform: perspective(120px) rotateY(0deg);
+  }
+  10%, 100% {
+    transform: perspective(120px) rotateY(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rules-icon {
+    animation: none;
+  }
+}
+</style>

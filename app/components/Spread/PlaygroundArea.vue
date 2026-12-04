@@ -21,10 +21,11 @@ const cardsDetails = (card: ICard, index: number) => {
       class="relative w-full max-w-4xl h-[45vh] border border-dashed rounded-xl"
     >
       <template v-if="spread">
-      <CardItem
+      <UiCardItem
         v-for="(card, i) in selectedCards"
         :key="card.id"
         :card="card"      
+        revealed
         :class="[
           'absolute transition-all duration-500 translate-[-50%] thumb opened shadow',
           { reversed: card.isReversed },
@@ -34,7 +35,7 @@ const cardsDetails = (card: ICard, index: number) => {
           top: (spread.positions?.[i]?.y ?? 50) + '%',
           rotate: (spread.positions?.[i]?.rotation ?? 0) + 'deg',
         }"
-        @click="cardsDetails(card, i)"
+        @action="cardsDetails(card, i)"
       />
 
       <div

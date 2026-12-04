@@ -38,6 +38,39 @@ yarn dev
 bun run dev
 ```
 
+For local generation in a regular browser, set `NUXT_ENABLE_DEV_READING=true` in
+your local environment and start `npm run dev`. Both the running server's
+development mode and this flag are required. The browser endpoint returns
+HTTP 403 in production, including production previews with the flag enabled.
+Keep the flag disabled when exposing a development server through a tunnel.
+The browser still lets visitors select spreads and cards and links to the Main
+Mini App when `TELEGRAM_BOT_USERNAME` or `NUXT_TELEGRAM_BOT_USERNAME` is configured.
+
+### Development with mock data
+
+Run `npm run dev:mock` and open the URL printed by Nuxt. Use `npm run
+dev:mock -- --host 127.0.0.1` to bind explicitly to loopback. The standard
+pages run with a local mock API and invoice dialog. Telegram, a tunnel, Neon,
+and AI credentials are unnecessary. `NUXT_ENABLE_DEV_READING` controls the
+regular development endpoint independently.
+
+Open **Dev Playground** to change authorization, balance, referrals, prices,
+invoice outcomes, interpretation length or failure, and API latency. Start with
+one credit, generate a reading, open a new spread, and replenish the empty
+balance through the mock invoice. After payment confirmation, close the purchase
+dialog and request the reading with the original selected cards. Reload to test
+recovery. The reset button clears only mock data stored under `taro:mock:`.
+
+`app/utils/taro-client.ts` provides the client transport and draft storage.
+`app/mock/bootstrap.client.ts` installs the substitute only in development.
+`app/mock/backend.ts` serves the existing request paths using `fixtures.ts`,
+while `session.ts` binds the mock state to browser storage. Add scenarios to
+the backend and Playground and exercise them with `npm run test:mock`.
+The pages coordinate the flow through `useTelegram`, `useTelegramStars`, and
+`useInterpretation`. `TelegramCreditBalance` renders the balance in the referral
+panel and on the result page. The invoice dialog uses the existing payment
+state machine, including status polling and recovery.
+
 ## Telegram Mini App
 
 The client loads Telegram's official WebApp SDK. Server routes validate `Telegram.WebApp.initData` with the bot token and reject data older than one hour. The signed Telegram user ID is the identity used by the credits and referral tables.
@@ -60,9 +93,221 @@ DEEPSEEK_API_KEY=your_interpretation_provider_key
 
 Create the base `telegram_users` table using [`server/database/telegram-users.sql`](server/database/telegram-users.sql), then apply [`server/database/migrations/20261009_telegram_referrals_credits.sql`](server/database/migrations/20261009_telegram_referrals_credits.sql). Apply schema migrations deliberately to the intended database; the application does not run them automatically. The referral migration preserves existing balances and does not issue existing users another initial credit.
 
+Apply [`20261202_telegram_stars_credits.sql`](server/database/migrations/20261202_telegram_stars_credits.sql)
+after the referral migration and before running application code that reads the new schema.
+Existing balances are bonus credits until a purchase is recorded. The API's
+`freeReadingsBalance` value reports usable credits, excluding balances reserved for a pending Stars refund.
+
 On first verified authorization, a new Telegram user receives one free credit. A valid `startapp=ref_<code>` parameter can associate the account with its inviter. The first successfully saved Telegram reading grants the inviter one credit. Credit balance changes and their ledger entries share a transaction. Failed generation returns the credit, and a completed result can be fetched again with the same reading ID.
 
-Telegram free readings use `POST /api/telegram/free-reading`. Browser and Telegram generation share the interpretation generator; payment processing remains separate. The browser YooKassa flow is intentionally commented out in the current working tree for Telegram testing and is not available through this branch's current spread-selection path.
+Telegram readings use `POST /api/telegram/free-reading`. Browser development
+and Telegram generation share the interpretation generator.
+
+### Telegram Stars server configuration
+
+| Package | Credits | Private runtime variable | Test | Proposed commercial |
+| --- | ---: | --- | ---: | ---: |
+| `single` | 1 | `NUXT_STARS_PRICE_SINGLE` | 1 Star | 150 Stars |
+| `medium` | 3 | `NUXT_STARS_PRICE_MEDIUM` | 1 Star | 390 Stars |
+| `large` | 10 | `NUXT_STARS_PRICE_LARGE` | 1 Star | 990 Stars |
+
+For local testing with a dedicated test bot, set:
+
+```dotenv
+NUXT_STARS_PRICE_SINGLE=1
+NUXT_STARS_PRICE_MEDIUM=1
+NUXT_STARS_PRICE_LARGE=1
+NUXT_STARS_ORDER_TTL_MINUTES=30
+```
+
+Set the existing server-only bot token as `NUXT_TELEGRAM_BOT_TOKEN` or
+`TELEGRAM_BOT_TOKEN`. Stars prices are private runtime configuration and must
+be positive integers. Both the test and proposed commercial prices require
+explicit configuration. Missing or invalid prices return HTTP 503 for the
+catalog and new orders. The TTL defaults to 30 minutes. Existing orders keep
+their price, credit count and expiry when configuration changes.
+
+### Stars order API
+
+Send signed Mini App initialization data in `X-Telegram-Init-Data` to all four
+endpoints. Register through `POST /api/auth/telegram` before placing an order.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /api/telegram/stars/packages` | Package IDs, titles, descriptions, credits, `amountXtr` and currency. |
+| `POST /api/telegram/stars/orders` | Supply `packageId` and a stable `requestKey` such as a UUID. The response contains the order and its invoice URL when available. |
+| `GET /api/telegram/stars/orders/:id` | Read your order by UUID. Another user's order returns 404. |
+| `GET /api/telegram/stars/orders` | Up to 25 own orders, with active purchases first and most recent first within each group. |
+
+The request key accepts 1–128 ASCII letters, digits, underscores and hyphens.
+Retry the original key after a network or storage failure. It identifies one
+order per user, and changing its package returns HTTP 409. The server commits
+the pending order before calling Telegram's
+[`createInvoiceLink`](https://core.telegram.org/bots/api#createinvoicelink).
+Telegram receives one XTR price, an empty provider token and only the order UUID
+as payload. The request has an eight-second timeout. Telegram or transport
+errors return HTTP 502, and timeouts return HTTP 504.
+
+Concurrent retries or ambiguous network outcomes may produce multiple Telegram
+links with the same payload. PostgreSQL keeps the first stored link. A pending
+order whose TTL has elapsed is reported as expired with no link. A new purchase
+requires a new key. Checkout-approved orders retain their status after the
+original expiration. Terminal orders also return without an invoice URL.
+
+The Mini App opens the invoice from its shared purchase dialog. The dialog
+queries the order after the Telegram callback and refreshes the account after
+the server reports `paid`. It polls for up to 20 seconds with a two-second
+interval, then offers a manual status check. It keeps the request key and invoice
+attempt scoped to the Telegram user. Payment confirmation does not start a
+waiting reading. The user can explicitly continue with the same selected cards
+and reading ID. Keep the flow on a test bot until refund reconciliation and
+payment support are operational.
+
+Run `npm run test:telegram-stars` for catalog, authorization, order orchestration
+and mocked Bot API tests. The PostgreSQL suite below also covers actual order
+persistence, concurrent retries and recovery from invoice or storage failures.
+Run `npm run test:telegram-stars-client` for mocked Mini App invoice callbacks,
+retry, account isolation and balance-refresh scenarios.
+
+### Telegram webhook
+
+Apply [`20261202_telegram_stars_webhook_incidents.sql`](server/database/migrations/20261202_telegram_stars_webhook_incidents.sql)
+after the Stars credits migration and before accepting webhook traffic. The
+incident table stores only the update ID, a reason and the invoice, payer,
+charge, amount and currency fields available for payment reconciliation.
+Restrict database access to these records. A payment conflict or refund update
+is acknowledged only after its evidence is saved. A temporary database error
+returns HTTP 503, including an error while saving evidence. Reconcile incidents
+with Telegram's [Stars transactions](https://core.telegram.org/bots/api#getstartransactions).
+Telegram retains undelivered updates for at most 24 hours. A longer outage
+requires reconciliation against Telegram transaction history.
+
+Generate a random secret in PowerShell 7 and configure the same value privately
+on the server and as Telegram's `secret_token`:
+
+```powershell
+$env:NUXT_TELEGRAM_WEBHOOK_SECRET = [Convert]::ToHexString(
+  [Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+).ToLowerInvariant()
+```
+
+`POST /api/telegram/webhook` requires `X-Telegram-Bot-Api-Secret-Token` before
+reading a JSON body of at most 256 KiB. Use an HTTPS URL containing no secret.
+Before registration, call [`getWebhookInfo`](https://core.telegram.org/bots/api#getwebhookinfo)
+with the intended test bot. If a webhook or polling consumer exists, coordinate
+how updates are routed before replacing it. Telegram permits only one webhook
+per bot and disables `getUpdates` while one is active.
+
+When authorized to register the test bot, POST the following JSON to the Bot
+API [`setWebhook`](https://core.telegram.org/bots/api#setwebhook) method:
+
+```json
+{
+  "url": "https://taro-test.example.invalid/api/telegram/webhook",
+  "secret_token": "<value of NUXT_TELEGRAM_WEBHOOK_SECRET>",
+  "allowed_updates": ["pre_checkout_query", "message"],
+  "drop_pending_updates": false
+}
+```
+
+Keep the bot token and secret out of command history and request logs. Check
+that the registration response reports `ok: true` and `result: true`. Call
+`getWebhookInfo` again to verify the URL and subscriptions. For delivery
+problems inspect `pending_update_count`, `last_error_date` and
+`last_error_message`. Preserve any additional update types the bot's existing
+consumer needs. The payment handler ignores unrelated messages. The
+[`/paysupport` requirement](https://core.telegram.org/bots/payments-stars#faq)
+must be addressed before enabling commercial payments.
+
+Checkout uses one separate database connection per application instance, with a
+two-second connection timeout, a 900 ms lock timeout, a 1.8-second SQL statement
+timeout and a four-second database wall budget. A second in-flight checkout on
+the same instance fails fast with HTTP 503. Telegram's checkout response has a
+separate 2.5-second timeout, leaving headroom in its
+[ten-second deadline](https://core.telegram.org/bots/api#answerprecheckoutquery)
+for request transit and startup. Measure cold starts and budget for up to six
+database connections per instance across both pools before enabling payments.
+
+The first approval uses a conditional UPDATE. If it affects no row, a fresh
+read checks whether the same query already won. PostgreSQL lock timeout
+(`55P03`) returns HTTP 503 without answering the checkout or changing its
+business decision. At the database wall deadline the app closes the dedicated
+pool and stops issuing SQL. A four-second transaction-local idle timeout is
+a backstop. The local slot remains busy until the operation settles. A COMMIT
+already sent to PostgreSQL can still have succeeded, so a replay must inspect
+the stored checkout ID.
+
+An approved checkout is sticky. If the database commits but the HTTP or Bot API
+response is lost, only a replay of that query ID can reuse the approval.
+Telegram may reject a replay if it has already answered or expired the query.
+Keep the original order available for late payment reconciliation. A user can
+create an independent order with a new request key if no payment occurred.
+Resolve uncertain charges using Telegram records before instructing a customer
+to retry. Refund updates are recorded for reconciliation and do not change balances
+at this stage.
+
+Run `npm run test:telegram-webhook` for webhook and Bot API tests with mocks.
+With the same guarded test database environment described below, run
+`npm run test:telegram-webhook-postgres` for the isolated SQL scenarios.
+To run only the checkout-pool load scenario in PowerShell:
+
+```powershell
+$env:TARO_TEST_WEBHOOK_SCENARIO = 'pool-load'
+try { npm.cmd run test:telegram-webhook-postgres }
+finally { Remove-Item Env:TARO_TEST_WEBHOOK_SCENARIO }
+```
+
+Use `checkout-decisions` for competing checkout IDs and replay, or
+`lock-replay` for an intentional row lock, rollback and a lost Bot API answer.
+The filter applies only to the isolated entrypoint.
+
+The PostgreSQL suite also exercises checkout races, replay, charge conflicts
+and refund recording. Its load fixture holds five simulated reading
+transactions open and reports connection acquisition, SQL and checkout time
+for the separate pool. It calls no paid generation provider.
+
+### Checkout latency matrix on a dedicated test branch
+
+Set the guarded `TEST_DATABASE_URL` and `TEST_DATABASE_ALLOWLIST` described below,
+then run `npm run test:telegram-checkout-latency`. The test reuses the temporary
+schema harness. It applies the existing migrations only inside that schema and
+uses a separate pending order for each sample. It issues no Telegram or AI
+requests and asserts that no credits were added.
+
+`TARO_CHECKOUT_LATENCY_REPEATS` defaults to 5 and accepts integers from 1 to 30.
+The test runs A (cold, free), B (warm, free), C (cold, five active reading
+transactions), and D (warm, five active reading transactions), alternating
+the group order between repeats. Each mode has two independent profiles:
+
+- `diagnostic` permits a 15-second connection timeout and a 20-second checkout
+  wall limit. SQL statement and lock limits stay at 1.8 seconds and 900 ms.
+- `production` uses the current two-second connection limit and the
+  four-second database budget. Warmup is reported and excluded from checkout
+  time. The success rate of this profile is the relevant database budget check.
+
+Cold means a new client connection. Fixture setup may already have woken the
+Neon compute, so the matrix does not measure waking a suspended compute.
+
+TAP diagnostics include JSON events for configuration, setup, individual
+samples, summaries, and median differences. Connection time measures driver
+acquisition as a whole. It includes a cold client handshake or warm pool
+acquisition as applicable. DNS, TCP, TLS and login are combined. Each sample
+also reports BEGIN, temporary-schema setup, checkout SQL, COMMIT, checkout
+wall time, and release. Full sample time includes warmup and cleanup.
+The temporary-schema statement is test overhead and is included in the
+measured checkout budget. The summary includes successful and failed counts,
+error codes and min, median, max and mean for successful samples. Compare
+timeouts alongside medians because a timed-out sample has no completion time.
+Five open pooled client connections do not necessarily mean five PostgreSQL
+backends outside the active transactions.
+
+Confirm the Neon region in the project dashboard and the Vercel Functions
+region in project settings and deployment logs. Use a Vercel region near Neon.
+A laptop run also includes its network route and may have different connection
+reuse and cold starts. For a regional comparison, run this diagnostic as an
+authorized, one-off job in an isolated test environment in the same region as
+the test Functions, with credentials restricted to the test database. Keep
+the diagnostic out of public HTTP routes.
 
 ### Local Telegram run
 
@@ -80,9 +325,68 @@ TEST_DATABASE_URL=postgresql://test_user:test_password@test-host.example:5432/ne
 TEST_DATABASE_ALLOWLIST=test-host.example/neondb
 ```
 
-Use a dedicated test database branch, never production. The test checks the explicit allowlist before connecting or issuing SQL, refuses a target matching `DATABASE_URL` or `DATABASE_URL_POOLED` when those variables are provided, creates a uniquely named temporary schema, runs the migration and transaction scenarios there, and drops that schema afterward. Neon pooled host names are normalized for the allowlist comparison. Keep passwords out of logs and reports.
+Use a dedicated test database branch, never production. The test checks the explicit allowlist before connecting or issuing SQL, refuses a target matching `NUXT_DATABASE_URL`, `DATABASE_URL` or `DATABASE_URL_POOLED` when those variables are provided, creates a uniquely named temporary schema, runs the migration and transaction scenarios there, and drops that schema afterward. Neon pooled host names are normalized for the allowlist comparison. Keep passwords out of logs and reports.
 
-Run the test with `npm run test:telegram-referrals`. If either test variable is absent or the database identity is not allowlisted, the PostgreSQL test fails before executing SQL; this is intentional.
+Run the test with `npm run test:telegram-referrals` and allow up to 900 seconds
+in the calling process or job. If either test variable is absent or the database
+identity is not allowlisted, the PostgreSQL test fails before executing SQL.
+
+The test also applies the Stars migration twice in the temporary schema and
+exercises purchases, spending, and compensation. To apply the migration manually,
+first verify the host and database against the dedicated test branch and its
+allowlisted identity. Use a test role or connection profile and verify the active
+connection with `\conninfo` in `psql`. From the repository root, run
+`\set ON_ERROR_STOP on` and
+`\i server/database/migrations/20261202_telegram_stars_credits.sql`
+in that verified session. For a fresh database, apply the base schema
+and referral migration first.
+
+## Vercel Preview checklist
+
+Use the Nuxt framework preset with the Node.js runtime. Local checks use Node
+22. Select the same major version in Preview. See the [supported Vercel Node.js
+versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
+Configure Preview variables for a dedicated bot and Neon branch.
+`VITE_API_BASE_URL` is public and embedded at build time. The other variables
+below are read by the server, with the bot username also used in public links.
+
+| Scope | Variables |
+| --- | --- |
+| Required for Telegram Stars | `NUXT_DATABASE_URL`, `NUXT_TELEGRAM_BOT_TOKEN`, `NUXT_TELEGRAM_BOT_USERNAME`, `NUXT_TELEGRAM_WEBHOOK_SECRET`, `NUXT_STARS_PRICE_SINGLE`, `NUXT_STARS_PRICE_MEDIUM`, `NUXT_STARS_PRICE_LARGE` |
+| Required for layouts and interpretation | `VITE_API_BASE_URL`, `DEEPSEEK_API_KEY` (alternatively `API_KEY`, which takes precedence) |
+| Optional | `NUXT_STARS_ORDER_TTL_MINUTES` (defaults to 30) |
+| Local development only | `NUXT_ENABLE_DEV_READING`, `TARO_DEV_MOCK` (set by the mock launcher) |
+| Integration tests only | `TEST_DATABASE_URL`, `TEST_DATABASE_ALLOWLIST`, optional `TARO_TEST_CHECKOUT_LATENCY`, `TARO_CHECKOUT_LATENCY_REPEATS`, `TARO_TEST_WEBHOOK_ONLY`, `TARO_TEST_WEBHOOK_SCENARIO` |
+| Compatibility aliases | `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` |
+
+The provider reads the OpenRouter credential directly from `API_KEY` or
+`DEEPSEEK_API_KEY`. `NUXT_DEEPSEEK_API_KEY` alone does not configure this call.
+
+1. Verify the test Neon database identity. Apply `telegram-users.sql`, then
+   `20261009_telegram_referrals_credits.sql`, `20261202_telegram_stars_credits.sql`,
+   and `20261202_telegram_stars_webhook_incidents.sql` in that order.
+2. Configure Preview variables, using the test bot, test database and the test
+   price table above. Choose the closest supported Functions region to Neon.
+   Verify the effective region and duration in Vercel. Telegram AI generation
+   can wait up to 105 seconds before database and response overhead. Set an
+   effective Functions duration with headroom. The documented Node.js default
+   with Fluid Compute is 300 seconds, including on Hobby. Verify the actual
+   Preview configuration, especially for older projects, and check cold starts
+   separately against Telegram's 10-second checkout deadline. See the [Vercel
+   Functions limits](https://vercel.com/docs/functions/limitations).
+3. Deploy to a stable HTTPS Preview URL accessible to Telegram. Set that URL
+   as the separate bot's Main Mini App in BotFather. Follow the webhook
+   registration steps above and verify the URL, allowed updates, pending count,
+   and recent errors with `getWebhookInfo`. Check that deployment protection
+   permits Telegram to reach the webhook without an interactive login.
+4. Verify the free reading, referral, catalogue and checkout, confirm the
+   order and balance after the webhook, and reopen the app to check recovery.
+   Treat Stars spent with a regular Telegram bot as real even at a low price.
+
+Known limits include a long database transaction during AI generation, the
+separate checkout latency budget, and the absence of a refund initiation UI.
+Mock runs exercise the browser flow. Live Telegram delivery, Neon latency,
+Vercel cold starts and financial transactions need separate Preview checks.
 
 ## Production
 

@@ -1,14 +1,19 @@
 import postgres from 'postgres'
 
 let client: ReturnType<typeof postgres> | undefined
+let checkoutClient: ReturnType<typeof postgres> | undefined
 
-export function useDatabase() {
+function requireDatabaseUrl() {
   const { databaseUrl: configuredUrl } = useRuntimeConfig()
   const databaseUrl = configuredUrl || process.env.DATABASE_URL
   if (!databaseUrl) {
     throw createError({ statusCode: 503, statusMessage: 'Database is not configured' })
   }
+  return databaseUrl
+}
 
+export function useDatabase() {
+  const databaseUrl = requireDatabaseUrl()
   client ??= postgres(databaseUrl, {
     max: 5,
     idle_timeout: 20,
@@ -17,4 +22,29 @@ export function useDatabase() {
   })
 
   return client
+}
+
+export async function withTelegramCheckoutDatabase<T>(signal: AbortSignal, run: (sql: ReturnType<typeof postgres>) => Promise<T>) {
+  signal.throwIfAborted()
+  const databaseUrl = requireDatabaseUrl()
+  checkoutClient ??= postgres(databaseUrl, {
+    max: 1,
+    idle_timeout: 20,
+    connect_timeout: 2,
+    prepare: false,
+  })
+  const active = checkoutClient
+  let closing: Promise<void> | undefined
+  const close = () => {
+    // This pool is dedicated to one admitted checkout. Retire it on an ambiguous deadline.
+    checkoutClient = undefined
+    closing = active.end({ timeout: 0 }).catch(() => {})
+  }
+  signal.addEventListener('abort', close, { once: true })
+  try {
+    return await run(active)
+  } finally {
+    signal.removeEventListener('abort', close)
+    await closing
+  }
 }

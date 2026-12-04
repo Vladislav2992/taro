@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+const props = defineProps<{ message?: string }>()
+
 const loadingPhrases: string[] = [
   'Тасуем колоду Таро',
   'Сверяем положение звезд',
@@ -39,8 +41,13 @@ const showRandomPhrase = (): void => {
 }
 
 onMounted(() => {
-  showRandomPhrase()
-  interval = setInterval(showRandomPhrase, 5000)
+  watch(() => Boolean(props.message), (hasMessage) => {
+    clearInterval(interval)
+    interval = undefined
+    if (hasMessage) return
+    showRandomPhrase()
+    interval = setInterval(showRandomPhrase, 5000)
+  }, { immediate: true })
 })
 
 onUnmounted(() => {
@@ -50,9 +57,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="loader">
+  <div class="loader" role="status">
     <div class="loader-content">
-      <span>{{ text }}...</span>
+      <span>{{ message || text }}…</span>
     </div>
   </div>
 </template>
@@ -64,7 +71,6 @@ onUnmounted(() => {
   align-items: center
   justify-content: center
   z-index: 999
-  background: #433a40d1
 .loader-content
   height: fit-content
   overflow: hidden
@@ -83,4 +89,8 @@ onUnmounted(() => {
   100%
     opacity: 0
     transform: translateY(100%)
+
+@media (prefers-reduced-motion: reduce)
+  .loader-content span
+    animation: none
 </style>

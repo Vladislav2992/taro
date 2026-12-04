@@ -3,6 +3,7 @@ import type { ICard } from '~~/shared/types'
 
 defineProps<{
   card: ICard
+  revealed?: boolean
 }>()
 const emit = defineEmits<{
   action: [card: ICard]
@@ -10,7 +11,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div :id="card.id.toString()" class="card" @click="emit('action', card)">
+  <button type="button" class="card" :aria-label="revealed ? card.name : 'Выбрать карту'" @click="emit('action', card)">
     <div class="card-inner">
       <div class="card-front">
         <img src="~/assets/img/back.avif" alt="рубашка карты" >
@@ -19,5 +20,5 @@ const emit = defineEmits<{
         <img :src="card.imageUrl" :alt="card.name">
       </div>
     </div>
-  </div>
+  </button>
 </template>

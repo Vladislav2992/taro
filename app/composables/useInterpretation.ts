@@ -1,3 +1,4 @@
+import { taroFetch } from '../utils/taro-client'
 
 import type { ICard, ICardLayout } from '~~/shared/types'
 
@@ -16,7 +17,7 @@ export const useInterpretation = () => {
     error.value = null
 
     try {
-      const data = await $fetch('/api/interpretation', {
+      const data = await taroFetch('/api/interpretation', {
         method: 'POST',
         body: {
           cards,
@@ -41,6 +42,7 @@ export const useInterpretation = () => {
   return {
     isLoading,
     interpretation,
+    error,
     generateInterpretation,
     resetInterpretation
   }

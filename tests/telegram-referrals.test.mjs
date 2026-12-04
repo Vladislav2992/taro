@@ -6,16 +6,21 @@ import test from 'node:test'
 import postgres from 'postgres'
 import {
   applyTelegramCredit,
+  applyTelegramCreditInTransaction,
+  confirmTelegramStarsPurchase,
   completeTelegramReading,
   completeTelegramReadingInTransaction,
+  getAvailableTelegramCreditBalance,
   getCompletedTelegramReading,
   hasTelegramCreditOperation,
+  isTelegramReadingCompensated,
   isTelegramReadingIdOwnedByAnotherUser,
   refundTelegramReading,
   refundTelegramReadingInTransaction,
   TelegramCreditBalanceError,
   TelegramReadingIdConflictError,
   TelegramReadingRefundedError,
+  TelegramStarsPaymentConflictError,
   TelegramUserNotFoundError,
   withTelegramReadingLock,
 } from '../server/utils/telegram-credits.ts'
@@ -27,6 +32,8 @@ import {
 } from '../app/utils/telegram-reading-recovery.ts'
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL
+const webhookOnly = process.env.TARO_TEST_WEBHOOK_ONLY === '1'
+const checkoutLatencyOnly = webhookOnly && process.env.TARO_TEST_CHECKOUT_LATENCY === '1'
 
 function databaseIdentity(connectionString) {
   const url = new URL(connectionString)
@@ -52,7 +59,8 @@ function parseDatabaseAllowlist(value) {
   return new Set(identities)
 }
 
-test('Telegram credit and referral transactions are idempotent in PostgreSQL', async () => {
+test(checkoutLatencyOnly ? 'Telegram checkout latency on an isolated test schema'
+  : 'Telegram credits, referrals and Stars purchases are atomic and idempotent in PostgreSQL', async (t) => {
   if (!testDatabaseUrl) {
     throw new Error('TEST_DATABASE_URL must be provided explicitly; the test does not load .env.')
   }
@@ -64,7 +72,7 @@ test('Telegram credit and referral transactions are idempotent in PostgreSQL', a
   const allowedIdentities = parseDatabaseAllowlist(process.env.TEST_DATABASE_ALLOWLIST)
   assert.ok(allowedIdentities.has(testIdentity), 'TEST_DATABASE_URL does not match TEST_DATABASE_ALLOWLIST; refusing to run SQL')
 
-  for (const variable of ['DATABASE_URL', 'DATABASE_URL_POOLED']) {
+  for (const variable of ['NUXT_DATABASE_URL', 'DATABASE_URL', 'DATABASE_URL_POOLED']) {
     const applicationDatabaseUrl = process.env[variable]
     if (applicationDatabaseUrl) {
       assert.notEqual(
@@ -91,8 +99,29 @@ test('Telegram credit and referral transactions are idempotent in PostgreSQL', a
   const withSchemaConnection = async (run) => {
     return run(db)
   }
+  const testWebhook = () => t.test('Telegram webhook persists checkout decisions and financial outcomes', async (subtest) => {
+    const { testStarsWebhookPersistence } = await import('./telegram-webhook.scenarios.mjs')
+    await testStarsWebhookPersistence(db, testDatabaseUrl, schema, subtest, async () => {
+      // The load scenario uses separate pools. Retire the now-idle fixture connections.
+      await Promise.all([pool.close(), admin.close()])
+    })
+  })
 
   try {
+    if (webhookOnly) {
+      for (const path of ['telegram-users.sql', 'migrations/20261009_telegram_referrals_credits.sql',
+        'migrations/20261202_telegram_stars_credits.sql']) {
+        const sql = await readFile(new URL(`../server/database/${path}`, import.meta.url), 'utf8')
+        await db.begin((tx) => tx.unsafe(sql.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple())
+      }
+      if (checkoutLatencyOnly) {
+        const { measureTelegramCheckoutLatency } = await import('./telegram-checkout-latency.scenarios.mjs')
+        await measureTelegramCheckoutLatency(db, testDatabaseUrl, schema, t, () => Promise.all([pool.close(), admin.close()]))
+      } else {
+        await testWebhook()
+      }
+      return
+    }
     const migrationPath = fileURLToPath(new URL('../server/database/migrations/20261009_telegram_referrals_credits.sql', import.meta.url))
     const migration = await readFile(migrationPath, 'utf8')
     const statements = migration.split(/;\s*(?:\r?\n|$)/).map((statement) => statement.trim()).filter(Boolean)
@@ -110,6 +139,38 @@ test('Telegram credit and referral transactions are idempotent in PostgreSQL', a
       })
       await applyMigration()
       await applyMigration()
+      await db`INSERT INTO telegram_referrals (referred_user_id, referrer_user_id) VALUES
+        ('referred-a', 'inviter'), ('referred-b', 'inviter')`
+      const legacyReading = '00000000-0000-4000-8000-000000000001'
+      await db`UPDATE telegram_users SET free_readings_balance = 4 WHERE telegram_id = 'reader'`
+      await db`INSERT INTO telegram_credit_transactions (telegram_id, amount, operation_type, idempotency_key)
+        VALUES ('reader', -1, 'free_credit_spend', ${`spend:reader:${legacyReading}`})`
+      const savedReading = randomUUID()
+      await db`INSERT INTO telegram_readings (reading_id, telegram_id, interpretation)
+        VALUES (${savedReading}, 'reader', 'pre-migration result')`
+      const readLegacyRows = async () => {
+        const [row] = await db`
+          SELECT
+            (SELECT jsonb_agg(to_jsonb(u) ORDER BY telegram_id) FROM telegram_users u) AS users,
+            (SELECT jsonb_agg(to_jsonb(r) ORDER BY referred_user_id) FROM telegram_referrals r) AS referrals,
+            (SELECT jsonb_agg(to_jsonb(r) ORDER BY reading_id) FROM telegram_readings r) AS readings,
+            (SELECT jsonb_agg(to_jsonb(c) - 'stars_order_id' - 'compensation_skipped_at' ORDER BY id)
+              FROM telegram_credit_transactions c) AS credits
+        `
+        return row
+      }
+      const beforeStars = await readLegacyRows()
+      const starsMigration = await readFile(new URL('../server/database/migrations/20261202_telegram_stars_credits.sql', import.meta.url), 'utf8')
+      const starsStatements = starsMigration.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;\s*$/, '')
+      await db.begin((tx) => tx.unsafe(starsStatements).simple())
+      assert.deepEqual(await readLegacyRows(), beforeStars)
+      await db.begin((tx) => tx.unsafe(starsStatements).simple())
+      assert.deepEqual(await readLegacyRows(), beforeStars)
+      assert.equal(await getAvailableTelegramCreditBalance(db, 'reader'), 4)
+      assert.equal(await getCompletedTelegramReading(db, 'reader', savedReading), 'pre-migration result')
+      assert.equal((await applyTelegramCredit(db, 'reader', -1, 'free_credit_spend', `spend:reader:${legacyReading}`, legacyReading)).applied, false)
+      assert.equal((await refundTelegramReading(db, 'reader', legacyReading)).refunded, true)
+      assert.equal(await isTelegramReadingCompensated(db, 'reader', legacyReading), true)
       return db`SELECT telegram_id, free_readings_balance FROM telegram_users ORDER BY telegram_id`
     })
     assert.deepEqual(balancesAfterMigration.map(({ telegram_id, free_readings_balance }) => [telegram_id, free_readings_balance]), [
@@ -126,9 +187,6 @@ test('Telegram credit and referral transactions are idempotent in PostgreSQL', a
       withSchemaConnection((db) => applyTelegramCredit(db, 'referred-a', -1, 'free_credit_spend', `spend:referred-a:${randomUUID()}`)),
       TelegramCreditBalanceError,
     )
-
-    await withSchemaConnection((db) => db`INSERT INTO telegram_referrals (referred_user_id, referrer_user_id) VALUES
-      ('referred-a', 'inviter'), ('referred-b', 'inviter')`)
 
     const spendId = randomUUID()
     const spendKey = `spend:reader:${spendId}`
@@ -277,6 +335,13 @@ test('Telegram credit and referral transactions are idempotent in PostgreSQL', a
     assert.equal(rewardCount.count, 2)
     assert.equal(await withSchemaConnection((db) => isTelegramReadingIdOwnedByAnotherUser(db, 'referred-a', sameId)), false)
     assert.equal(await withSchemaConnection((db) => isTelegramReadingIdOwnedByAnotherUser(db, 'referred-b', sameId)), true)
+    await t.test('Stars purchases, FIFO spending, and generation compensation', () => testStarsCredits(db))
+    await t.test('Concurrent top-up, referral reward, and spending preserve the wallet', () => testConcurrentCredits(db))
+    await t.test('Stars orders and invoice links are recoverable without crediting purchases', async () => {
+      const { testStarsOrderPersistence } = await import('./telegram-stars-orders.scenarios.mjs')
+      await testStarsOrderPersistence(db)
+    })
+    await testWebhook()
   } finally {
     await pool.end({ timeout: 5 })
     await admin.unsafe(`DROP SCHEMA "${schema}" CASCADE`)
@@ -284,7 +349,268 @@ test('Telegram credit and referral transactions are idempotent in PostgreSQL', a
   }
 })
 
-test('Telegram client preserves attempt ID through bounded recovery and refresh failure', async () => {
+async function testStarsCredits(db) {
+  await db`INSERT INTO telegram_users (telegram_id, referral_code, free_readings_balance) VALUES
+    ('buyer', 'buyer-code', 1), ('other-buyer', 'other-buyer-code', 0)`
+  await db`INSERT INTO telegram_referrals (referred_user_id, referrer_user_id) VALUES ('buyer', 'inviter')`
+
+  const first = '10000000-0000-4000-8000-000000000001'
+  const second = '10000000-0000-4000-8000-000000000002'
+  const addOrder = (orderId, telegramId, credits) => db`
+    INSERT INTO telegram_stars_orders (order_id, telegram_id, request_key, package_id, credits, amount_xtr, expires_at)
+    VALUES (${orderId}, ${telegramId}, ${orderId}, 'test-package', ${credits}, 1, NOW() + interval '1 hour')
+  `
+  const approve = (orderId) => db`
+    UPDATE telegram_stars_orders SET status = 'checkout_approved', pre_checkout_query_id = ${`query:${orderId}`}
+    WHERE order_id = ${orderId}
+  `
+  const order = async (orderId) => (await db`
+    SELECT status, remaining_credits, telegram_payment_charge_id FROM telegram_stars_orders WHERE order_id = ${orderId}
+  `)[0]
+  const balance = (user = 'buyer') => getAvailableTelegramCreditBalance(db, user)
+  const spend = (readingId) => applyTelegramCredit(db, 'buyer', -1, 'free_credit_spend', `spend:buyer:${readingId}`, readingId)
+  const compensate = (readingId) => refundTelegramReading(db, 'buyer', readingId)
+  const payment = { orderId: first, telegramId: 'buyer', amount: 1, currency: 'XTR', chargeId: 'charge-1' }
+  const confirm = (overrides = {}) => confirmTelegramStarsPurchase(db, { ...payment, ...overrides })
+
+  await addOrder(first, 'buyer', 3)
+  await addOrder(second, 'buyer', 2)
+  await assert.rejects(db`UPDATE telegram_stars_orders SET credits = 9 WHERE order_id = ${first}`, { code: '23514' })
+  await assert.rejects(db`UPDATE telegram_stars_orders SET amount_xtr = 2 WHERE order_id = ${first}`, { code: '23514' })
+  await assert.rejects(db`UPDATE telegram_stars_orders SET status = 'unknown' WHERE order_id = ${first}`, { code: '23514' })
+  await assert.rejects(db`
+    INSERT INTO telegram_stars_orders (order_id, telegram_id, request_key, package_id, credits, amount_xtr, expires_at)
+    VALUES (${randomUUID()}, 'buyer', ${first}, 'test-package', 1, 1, NOW() + interval '1 hour')
+  `, { code: '23505' })
+  await assert.rejects(db`
+    INSERT INTO telegram_credit_transactions (telegram_id, amount, operation_type, idempotency_key, source_id, stars_order_id)
+    VALUES ('other-buyer', -1, 'free_credit_spend', 'cross-owner-credit', ${first}, ${first})
+  `, { code: '23503' })
+  await assert.rejects(db`UPDATE telegram_stars_orders SET remaining_credits = 1 WHERE order_id = ${first}`, { code: '23514' })
+  assert.equal(await balance(), 1)
+  await assert.rejects(confirm(), TelegramStarsPaymentConflictError)
+  await approve(first)
+  await assert.rejects(db`
+    UPDATE telegram_stars_orders SET status = 'checkout_approved', pre_checkout_query_id = ${`query:${first}`}
+    WHERE order_id = ${second}
+  `, { code: '23505' })
+  await approve(second)
+  for (const overrides of [{ telegramId: 'other-buyer' }, { amount: 2 }, { currency: 'USD' }, { orderId: randomUUID() }]) {
+    await assert.rejects(confirm(overrides), TelegramStarsPaymentConflictError)
+  }
+  assert.equal(await balance(), 1)
+
+  const confirmations = await Promise.all([confirm(), confirm()])
+  assert.equal(confirmations.filter(({ applied }) => applied).length, 1)
+  assert.equal(await balance(), 4)
+  assert.equal((await order(first)).remaining_credits, 3)
+  assert.equal((await confirm()).applied, false)
+  await assertWallet(db, 'buyer', { total: 4, purchased: 3, reserved: 0 })
+  await assert.rejects(confirm({ chargeId: 'different-charge-for-first' }), TelegramStarsPaymentConflictError)
+
+  // The already-used charge fails after the second user's credit and journal writes, rolling them back.
+  const otherOrder = randomUUID()
+  await addOrder(otherOrder, 'other-buyer', 2)
+  await approve(otherOrder)
+  await assert.rejects(confirm({ orderId: otherOrder, telegramId: 'other-buyer' }), TelegramStarsPaymentConflictError)
+  assert.equal(await balance('other-buyer'), 0)
+  assert.deepEqual(await order(otherOrder), {
+    status: 'checkout_approved', remaining_credits: 0, telegram_payment_charge_id: null,
+  })
+  assert.equal(await hasTelegramCreditOperation(db, `stars:purchase:${otherOrder}`), false)
+
+  await db`UPDATE telegram_users SET free_readings_balance = 2147483647 WHERE telegram_id = 'other-buyer'`
+  await assert.rejects(confirm({ orderId: otherOrder, telegramId: 'other-buyer', chargeId: 'overflow' }), { code: '22003' })
+  assert.equal(await balance('other-buyer'), 2147483647)
+  assert.equal((await order(otherOrder)).status, 'checkout_approved')
+  assert.equal(await hasTelegramCreditOperation(db, `stars:purchase:${otherOrder}`), false)
+
+  await confirm({ orderId: second, chargeId: 'charge-2' })
+  await assert.rejects(db.begin((tx) => applyTelegramCreditInTransaction(
+    tx, 'buyer', 3, 'stars_purchase', `stars:purchase:${first}`, first, second,
+  )), /idempotency key/)
+  await db`UPDATE telegram_stars_orders SET paid_at = (
+    SELECT MAX(paid_at) FROM telegram_stars_orders WHERE telegram_id = 'buyer'
+  ) WHERE telegram_id = 'buyer'`
+  assert.equal(await balance(), 6)
+  assert.equal(await balance('inviter'), 9, 'A purchase must not reward the referrer')
+
+  const bonusReading = randomUUID()
+  assert.equal((await spend(bonusReading)).starsOrderId, null)
+  assert.equal((await order(first)).remaining_credits, 3)
+  assert.equal((await compensate(bonusReading)).refunded, true)
+  assert.equal(await balance(), 6)
+  assert.equal((await spend(randomUUID())).starsOrderId, null)
+
+  const firstReadings = [randomUUID(), randomUUID(), randomUUID()]
+  const [a, duplicate, b, c] = await Promise.all([
+    spend(firstReadings[0]), spend(firstReadings[0]), spend(firstReadings[1]), spend(firstReadings[2]),
+  ])
+  assert.ok([a, duplicate, b, c].every(({ starsOrderId }) => starsOrderId === first))
+  assert.equal(Number(a.applied) + Number(duplicate.applied), 1)
+  assert.equal((await order(first)).remaining_credits, 0)
+  assert.equal((await order(second)).remaining_credits, 2)
+  await assert.rejects(
+    applyTelegramCredit(db, 'buyer', -1, 'free_credit_spend', `spend:buyer:${firstReadings[0]}`, randomUUID()),
+    /idempotency key/,
+  )
+  await db`UPDATE telegram_credit_transactions SET amount = 2 WHERE idempotency_key = ${`stars:purchase:${first}`}`
+  await assert.rejects(confirm(), /idempotency key/)
+  await db`UPDATE telegram_credit_transactions SET amount = 3 WHERE idempotency_key = ${`stars:purchase:${first}`}`
+
+  const saved = randomUUID()
+  assert.equal((await spend(saved)).starsOrderId, second)
+  await completeTelegramReading(db, 'buyer', saved, 'purchased reading')
+  assert.equal(await getCompletedTelegramReading(db, 'buyer', saved), 'purchased reading')
+  assert.equal((await spend(saved)).applied, false)
+  assert.equal(await balance(), 1)
+  assert.equal(await balance('inviter'), 10, 'The first completed purchased reading rewards the referrer')
+  assert.deepEqual(await compensate(saved), { refunded: false, completed: true })
+
+  const compensations = await Promise.all([compensate(firstReadings[0]), compensate(firstReadings[0])])
+  assert.equal(compensations.filter(({ refunded }) => refunded).length, 1)
+  assert.equal((await order(first)).remaining_credits, 1)
+  assert.equal(await balance(), 2)
+  await db`UPDATE telegram_stars_orders SET status = 'refund_pending' WHERE order_id = ${first}`
+  assert.equal(await balance(), 1)
+  assert.equal((await compensate(firstReadings[1])).refunded, true)
+  assert.equal((await order(first)).remaining_credits, 2)
+  assert.equal(await balance(), 1, 'Compensation in a reserved package must not increase available balance')
+  await assertWallet(db, 'buyer', { total: 3, purchased: 3, reserved: 2 })
+  const lastCredit = await Promise.allSettled([spend(randomUUID()), spend(randomUUID())])
+  const accepted = lastCredit.filter(({ status }) => status === 'fulfilled')
+  const rejected = lastCredit.filter(({ status }) => status === 'rejected')
+  assert.equal(accepted.length, 1)
+  assert.equal(accepted[0].value.starsOrderId, second)
+  assert.equal(rejected.length, 1)
+  assert.ok(rejected[0].reason instanceof TelegramCreditBalanceError)
+  await assert.rejects(spend(randomUUID()), TelegramCreditBalanceError)
+
+  // Simulate a finalized provider refund with the same lock order as production credit operations.
+  await db.begin(async (tx) => {
+    await tx`UPDATE telegram_users SET free_readings_balance = free_readings_balance - 2 WHERE telegram_id = 'buyer'`
+    await tx`UPDATE telegram_stars_orders SET status = 'refunded', remaining_credits = 0, refunded_at = clock_timestamp()
+      WHERE order_id = ${first}`
+    await tx`INSERT INTO telegram_credit_transactions (telegram_id, amount, operation_type, idempotency_key, source_id, stars_order_id)
+      VALUES ('buyer', -2, 'stars_refund', ${`stars:refund:${first}`}, ${first}, ${first})`
+  })
+  assert.equal((await compensate(firstReadings[2])).refunded, false)
+  assert.equal((await compensate(firstReadings[2])).refunded, false)
+  assert.equal(await isTelegramReadingCompensated(db, 'buyer', firstReadings[2]), true)
+  assert.equal(await hasTelegramCreditOperation(db, `refund:buyer:${firstReadings[2]}`), false)
+  await assert.rejects(completeTelegramReading(db, 'buyer', firstReadings[2], 'must not complete'), TelegramReadingRefundedError)
+  assert.equal((await confirm()).applied, false, 'A delayed purchase event must not revive a refunded order')
+  assert.equal(await balance(), 0)
+  await assertWallet(db, 'buyer', { total: 0, purchased: 0, reserved: 0 })
+}
+
+async function assertWallet(db, user, expected) {
+  const [row] = await db`
+    SELECT u.free_readings_balance AS total,
+      COALESCE(SUM(o.remaining_credits) FILTER (WHERE o.status IN ('paid', 'refund_pending')), 0)::int AS purchased,
+      COALESCE(SUM(o.remaining_credits) FILTER (WHERE o.status = 'refund_pending'), 0)::int AS reserved,
+      COUNT(*) FILTER (WHERE o.remaining_credits NOT BETWEEN 0 AND o.credits
+        OR (o.status NOT IN ('paid', 'refund_pending') AND o.remaining_credits <> 0))::int AS invalid_packages
+    FROM telegram_users u LEFT JOIN telegram_stars_orders o USING (telegram_id)
+    WHERE u.telegram_id = ${user}
+    GROUP BY u.free_readings_balance
+  `
+  assert.deepEqual(row, { ...expected, invalid_packages: 0 })
+  assert.ok(row.total >= row.purchased && row.purchased >= row.reserved && row.reserved >= 0)
+  assert.equal(await getAvailableTelegramCreditBalance(db, user), row.total - row.reserved)
+}
+
+async function testConcurrentCredits(db) {
+  const user = 'concurrent-buyer'
+  const rival = 'concurrent-rival'
+  const invitee = 'concurrent-invitee'
+  const orderId = randomUUID()
+  const rivalOrderId = randomUUID()
+  const firstReading = randomUUID()
+  await db`INSERT INTO telegram_users (telegram_id, referral_code, free_readings_balance) VALUES
+    (${user}, ${user}, 1), (${rival}, ${rival}, 0), (${invitee}, ${invitee}, 1)`
+  await db`INSERT INTO telegram_referrals (referred_user_id, referrer_user_id) VALUES (${invitee}, ${user})`
+  await db`
+    INSERT INTO telegram_stars_orders (order_id, telegram_id, request_key, package_id, credits, amount_xtr,
+      status, pre_checkout_query_id, expires_at)
+    VALUES
+      (${orderId}, ${user}, ${orderId}, 'test-package', 2, 1, 'checkout_approved', ${orderId}, NOW() + interval '1 hour'),
+      (${rivalOrderId}, ${rival}, ${rivalOrderId}, 'test-package', 2, 1, 'checkout_approved', ${rivalOrderId}, NOW() + interval '1 hour')
+  `
+  const purchase = (id, telegramId, chargeId) =>
+    confirmTelegramStarsPurchase(db, { orderId: id, telegramId, chargeId, amount: 1, currency: 'XTR' })
+  const spend = (telegramId, readingId) =>
+    applyTelegramCredit(db, telegramId, -1, 'free_credit_spend', `spend:${telegramId}:${readingId}`, readingId)
+  const [, debit] = await Promise.all([purchase(orderId, user, 'concurrent-topup'), spend(user, firstReading)])
+  assert.equal(debit.starsOrderId, null)
+  await assertWallet(db, user, { total: 2, purchased: 2, reserved: 0 })
+  await assertWallet(db, rival, { total: 0, purchased: 0, reserved: 0 })
+
+  const oldKey = `spend:${user}:${firstReading}`
+  await assert.rejects(applyTelegramCredit(db, rival, -1, 'free_credit_spend', oldKey, firstReading), /idempotency key/)
+  await assert.rejects(applyTelegramCredit(db, user, 1, 'initial_free_credit', oldKey, firstReading), /idempotency key/)
+  assert.equal((await spend(user, firstReading)).applied, false)
+  await assertWallet(db, user, { total: 2, purchased: 2, reserved: 0 })
+  await assertWallet(db, rival, { total: 0, purchased: 0, reserved: 0 })
+
+  const inviteeReading = randomUUID()
+  await spend(invitee, inviteeReading)
+  const concurrentReading = randomUUID()
+  const [, concurrentDebit] = await Promise.all([
+    completeTelegramReading(db, invitee, inviteeReading, 'first successful reading'),
+    spend(user, concurrentReading),
+  ])
+  const cameFromPackage = concurrentDebit.starsOrderId === orderId
+  assert.ok(cameFromPackage || concurrentDebit.starsOrderId === null)
+  await assertWallet(db, user, { total: 2, purchased: cameFromPackage ? 1 : 2, reserved: 0 })
+  await assertWallet(db, invitee, { total: 0, purchased: 0, reserved: 0 })
+  const [reward] = await db`
+    SELECT telegram_id, amount, operation_type, source_id, stars_order_id
+    FROM telegram_credit_transactions WHERE idempotency_key = ${`referral:${invitee}`}
+  `
+  assert.deepEqual(reward, {
+    telegram_id: user, amount: 1, operation_type: 'referral_reward', source_id: invitee, stars_order_id: null,
+  })
+
+  const competingOrder = randomUUID()
+  await db`
+    INSERT INTO telegram_stars_orders (order_id, telegram_id, request_key, package_id, credits, amount_xtr,
+      status, pre_checkout_query_id, expires_at)
+    VALUES (${competingOrder}, ${user}, ${competingOrder}, 'test-package', 2, 1, 'checkout_approved',
+      ${competingOrder}, NOW() + interval '1 hour')
+  `
+  const contest = await Promise.allSettled([
+    purchase(competingOrder, user, 'shared-charge'), purchase(rivalOrderId, rival, 'shared-charge'),
+  ])
+  const winner = contest.findIndex(({ status }) => status === 'fulfilled')
+  assert.notEqual(winner, -1)
+  assert.equal(contest[winner].value.applied, true)
+  assert.equal(contest[1 - winner].status, 'rejected')
+  assert.ok(contest[1 - winner].reason instanceof TelegramStarsPaymentConflictError)
+  const receipts = await db`
+    SELECT o.order_id, o.status, o.remaining_credits, c.amount, c.stars_order_id
+    FROM telegram_stars_orders o LEFT JOIN telegram_credit_transactions c
+      ON c.stars_order_id = o.order_id AND c.operation_type = 'stars_purchase'
+    WHERE o.order_id IN (${competingOrder}, ${rivalOrderId})
+  `
+  assert.equal(receipts.length, 2)
+  const winnerId = [competingOrder, rivalOrderId][winner]
+  for (const receipt of receipts) {
+    const isWinner = receipt.order_id === winnerId
+    assert.deepEqual(receipt, {
+      order_id: receipt.order_id, status: isWinner ? 'paid' : 'checkout_approved', remaining_credits: isWinner ? 2 : 0,
+      amount: isWinner ? 2 : null, stars_order_id: isWinner ? winnerId : null,
+    })
+  }
+  await assertWallet(db, user, {
+    total: winner === 0 ? 4 : 2,
+    purchased: (cameFromPackage ? 1 : 2) + (winner === 0 ? 2 : 0),
+    reserved: 0,
+  })
+  await assertWallet(db, rival, { total: winner === 1 ? 2 : 0, purchased: winner === 1 ? 2 : 0, reserved: 0 })
+}
+
+test('Telegram client preserves attempt ID through bounded recovery and refresh failure', { skip: webhookOnly }, async () => {
   const values = new Map()
   const storage = {
     getItem: (key) => values.get(key) ?? null,

@@ -1,5 +1,7 @@
+import { taroFetch } from '../utils/taro-client'
 interface TelegramUser {
   id: string
+  firstName?: string
 }
 
 interface TelegramReferralData {
@@ -13,6 +15,7 @@ interface TelegramWebApp {
   colorScheme?: 'light' | 'dark'
   themeParams?: Record<string, string>
   openTelegramLink?: (url: string) => void
+  openInvoice?: (url: string, callback: (status: TelegramInvoiceStatus) => void) => void
   BackButton?: {
     show: () => void
     hide: () => void
@@ -22,6 +25,8 @@ interface TelegramWebApp {
   ready?: () => void
   expand?: () => void
 }
+
+type TelegramInvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending'
 
 export const useTelegram = () => {
   const isTelegram = useState('telegram-is-telegram', () => false)
@@ -34,6 +39,19 @@ export const useTelegram = () => {
   const referralLoading = useState('telegram-referral-loading', () => false)
   const referralError = useState<string | null>('telegram-referral-error', () => null)
   const accountRefreshing = useState('telegram-account-refreshing', () => false)
+
+  const accountLoading = computed(() => accountRefreshing.value && !user.value)
+  const setInitData = (value: string) => {
+    if (initData.value === value) return
+    initData.value = value
+    user.value = null
+    balance.value = null
+    authError.value = null
+    referralData.value = null
+    referralError.value = null
+    referralLoading.value = false
+    accountRefreshing.value = false
+  }
 
   const waitForInitialization = async () => {
     if (!import.meta.client || initialized.value) return
@@ -55,36 +73,44 @@ export const useTelegram = () => {
   const refreshReferralData = async () => {
     if (!import.meta.client || !isTelegram.value || !user.value || !initData.value || referralLoading.value) return
 
+    const requestInitData = initData.value
+    const requestUserId = user.value.id
+    const isCurrent = () => initData.value === requestInitData && user.value?.id === requestUserId
     referralLoading.value = true
     referralError.value = null
     try {
-      referralData.value = await $fetch<TelegramReferralData>('/api/telegram/referral', {
-        headers: { 'x-telegram-init-data': initData.value },
+      const data = await taroFetch<TelegramReferralData>('/api/telegram/referral', {
+        headers: { 'x-telegram-init-data': requestInitData },
       })
+      if (isCurrent()) referralData.value = data
     } catch {
-      referralError.value = 'Не удалось загрузить приглашения.'
+      if (isCurrent()) referralError.value = 'Не удалось загрузить приглашения.'
     } finally {
-      referralLoading.value = false
+      if (isCurrent()) referralLoading.value = false
     }
   }
 
   const refreshAccount = async () => {
-    if (!import.meta.client || !initData.value || accountRefreshing.value) return
+    if (!import.meta.client || !initData.value || accountRefreshing.value) return false
 
+    const requestInitData = initData.value
     accountRefreshing.value = true
     try {
-      const response = await $fetch<{ user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
+      const response = await taroFetch<{ user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
         method: 'POST',
-        body: { initData: initData.value },
+        body: { initData: requestInitData },
       })
+      if (initData.value !== requestInitData) return false
       user.value = response.user
       balance.value = response.freeReadingsBalance
       authError.value = null
-      await refreshReferralData()
+      void refreshReferralData()
+      return true
     } catch {
-      authError.value = 'Не удалось обновить данные Telegram.'
+      if (initData.value === requestInitData) authError.value = 'Не удалось обновить данные Telegram.'
+      return false
     } finally {
-      accountRefreshing.value = false
+      if (initData.value === requestInitData) accountRefreshing.value = false
     }
   }
 
@@ -101,9 +127,11 @@ export const useTelegram = () => {
     isTelegram,
     initialized,
     initData,
+    setInitData,
     user,
     balance,
     authError,
+    accountLoading,
     referralData,
     referralLoading,
     referralError,
@@ -114,4 +142,4 @@ export const useTelegram = () => {
   }
 }
 
-export type { TelegramWebApp }
+export type { TelegramWebApp, TelegramInvoiceStatus }

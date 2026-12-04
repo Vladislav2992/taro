@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useCardsLayout } from '~/stores/cardsLayouts'
 import { storeToRefs } from 'pinia'
-import { onBeforeMount, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import type { ICardLayout } from '~~/shared/types'
 
 const layoutStore = useCardsLayout()
@@ -9,42 +9,48 @@ const { layouts, isLoading } = storeToRefs(layoutStore)
 const { fetchLayouts } = layoutStore
 const currentSpread = ref<ICardLayout | null>(null)
 const focusedSpread = ref<string | null>(null)
+const initialLoadFinished = ref(false)
 
 const choiseSpread = (spread: ICardLayout) => {
   currentSpread.value = spread
   focusedSpread.value = spread.id
 }
 
-onBeforeMount(() => {
-  void fetchLayouts()
+onMounted(async () => {
+  try {
+    await fetchLayouts()
+  } finally {
+    initialLoadFinished.value = true
+  }
 })
 </script>
 
 <template>
-  <div class="">
+  <div class="mb-4">
     <div class="flex items-center justify-center gap-2 mb-8">
-      <img src="/cards/fool.avif" class="preview-card" >
-      <img src="/cards/empress.avif" class="preview-card" >
-      <img src="/cards/hierophant.avif" class="preview-card" >
+      <img src="/cards/fool.avif" alt="" class="preview-card">
+      <img src="/cards/empress.avif" alt="" class="preview-card">
+      <img src="/cards/hierophant.avif" alt="" class="preview-card">
     </div>
 
     <h1 class="title uppercase font-bold text-3xl text-center mb-6">Раскрой тайны своего пути <br>Спроси у карт</h1>
 
     <p class="text-center mb-5">
-      Получите ответы на свои вопросы с помощью древнего искусства Таро. <br> 
-      <strong>Выберите расклад ниже</strong>, чтобы начать путешествие к самопознанию.
+      Выберите расклад, чтобы начать путешествие к самопознанию.
     </p>
     <div class="flex flex-wrap justify-center gap-2 mb-5">
-      <span v-if="isLoading" class="text-center">Loading...</span>
-      <div
+      <p v-if="initialLoadFinished && !isLoading && !layouts.length" class="text-center" role="alert">Расклады недоступны. Попробуйте обновить страницу.</p>
+      <button
         v-for="layout in layouts"
         v-else
         :key="layout.id"
-        :class="['layout', { focused : layout.id === focusedSpread }]"
+        type="button"
+        :aria-pressed="layout.id === focusedSpread"
+        :class="['spread-option', { focused : layout.id === focusedSpread }]"
         @click="choiseSpread(layout)"
       >
         {{ layout.name }}
-      </div>
+      </button>
     </div>
 
     <div v-if="currentSpread" class="description">
@@ -55,7 +61,7 @@ onBeforeMount(() => {
         :to="`spreads/${currentSpread.id}`"
         class="flex items-center justify-center gap-2 opacity-50 hover:opacity-100 transition-opacity"
         >
-        Начать <IconArrow />
+        Начать <UiIconArrow />
       </NuxtLink>
     </div>
   </div>
@@ -63,20 +69,6 @@ onBeforeMount(() => {
 
 <style lang="sass" scoped>
 @use '~/assets/css/vars' as *
-.layout
-  padding: 5px 10px
-  border: 1px solid $primary
-  border-radius: 20px
-  width: fit-content
-  cursor: pointer
-  transition: color .2s, border-color .2s
-  font-size: 14px
-  &:hover
-    border-color: $accent
-    color: $accent
-  &.focused
-    border-color: $accent
-    color: $accent
 .preview-card
   position: relative
   height: clamp(100px, 12vw, 120px)
