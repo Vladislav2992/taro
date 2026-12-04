@@ -26,7 +26,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="">
+  <div class="mb-4">
     <div class="flex items-center justify-center gap-2 mb-8">
       <img src="/cards/fool.avif" alt="" class="preview-card">
       <img src="/cards/empress.avif" alt="" class="preview-card">
@@ -39,15 +39,14 @@ onMounted(async () => {
       Выберите расклад, чтобы начать путешествие к самопознанию.
     </p>
     <div class="flex flex-wrap justify-center gap-2 mb-5">
-      <UiTextPreloader v-if="!initialLoadFinished || isLoading" message="Загружаем расклады" />
-      <p v-else-if="!layouts.length" class="text-center" role="alert">Расклады недоступны. Попробуйте обновить страницу.</p>
+      <p v-if="initialLoadFinished && !isLoading && !layouts.length" class="text-center" role="alert">Расклады недоступны. Попробуйте обновить страницу.</p>
       <button
         v-for="layout in layouts"
         v-else
         :key="layout.id"
         type="button"
         :aria-pressed="layout.id === focusedSpread"
-        :class="['btn', { focused : layout.id === focusedSpread }]"
+        :class="['spread-option', { focused : layout.id === focusedSpread }]"
         @click="choiseSpread(layout)"
       >
         {{ layout.name }}

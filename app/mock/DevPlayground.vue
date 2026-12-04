@@ -65,22 +65,22 @@ function finish(status?: MockInvoiceStatus) {
       </label>
       <label class="grid gap-1">Баланс <input v-model.number="balance" type="number" min="0" step="1"></label>
       <div class="flex gap-2">
-        <button v-for="value in [0, 1, 3, 10]" :key="value" type="button" class="rounded border px-2" @click="balance = value">{{ value }}</button>
+        <button v-for="value in [0, 1, 3, 10]" :key="value" type="button" class="app-button" @click="balance = value">{{ value }}</button>
       </div>
       <label class="grid gap-1">Задержка API, мс <input v-model.number="settings.delay" type="number" min="0" max="10000"></label>
       <div class="flex flex-wrap gap-2">
-        <button type="button" class="rounded border px-2" @click="settings.delay = 0">Быстро</button>
-        <button type="button" class="rounded border px-2" @click="settings.delay = 1500">Медленно</button>
+        <button type="button" class="app-button" @click="settings.delay = 0">Быстро</button>
+        <button type="button" class="app-button" @click="settings.delay = 1500">Медленно</button>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button type="submit" class="rounded border px-3 py-1">Применить</button>
-        <button type="button" class="rounded border px-3 py-1" @click="reset">Сбросить моки</button>
+        <button type="submit" class="app-button">Применить</button>
+        <button type="button" class="app-button" @click="reset">Сбросить моки</button>
       </div>
       <p v-if="saved" role="status">Настройки сохранены.</p>
     </form>
     <div class="flex justify-end gap-2">
-      <NuxtLink v-if="route.path !== '/'" to="/" class="dev-panel rounded-xl border border-primary px-3 py-2">К раскладам</NuxtLink>
-      <button type="button" class="dev-panel rounded-xl border border-primary px-3 py-2" :aria-expanded="expanded" @click="toggle">DEV</button>
+      <NuxtLink v-if="route.path !== '/'" to="/" class="app-button bg-[#433a40]">К раскладам</NuxtLink>
+      <button type="button" class="app-button bg-[#433a40]" :aria-expanded="expanded" @click="toggle">DEV</button>
     </div>
   </aside>
   <Teleport to="body">
@@ -89,8 +89,8 @@ function finish(status?: MockInvoiceStatus) {
         <h2 id="mock-invoice-title" class="mb-3 font-semibold">Тестовый счёт</h2>
         <p class="mb-4">Это имитация. Stars и деньги не списываются.</p>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="rounded-xl border px-4 py-2" @click="finish()">Подтвердить имитацию</button>
-          <button type="button" class="rounded-xl border px-4 py-2" @click="finish('cancelled')">Отмена</button>
+          <button type="button" class="app-button" @click="finish()">Подтвердить имитацию</button>
+          <button type="button" class="app-button" @click="finish('cancelled')">Отмена</button>
         </div>
       </UiAppModal>
     </div>

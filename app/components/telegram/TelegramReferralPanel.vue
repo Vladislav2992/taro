@@ -3,7 +3,7 @@ const telegram = useTelegram()
 </script>
 
 <template>
-  <UiTextPreloader v-if="telegram.isTelegram.value && telegram.accountLoading.value" message="Подключаемся к Telegram" />
+  <AppPreloader v-if="telegram.isTelegram.value && telegram.accountLoading.value" />
   <p v-else-if="telegram.isTelegram.value && !telegram.user.value && telegram.authError.value" class="text-center" role="alert">
     {{ telegram.authError.value }}
   </p>

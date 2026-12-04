@@ -6,7 +6,11 @@ html, body
   color: vars.$primary
   overflow-x: clip
   scrollbar-gutter: stable
-
+  font-family: 'Montserrat', sans-serif
+main
+  display: flex
+  flex-direction: column
+  flex: 1 1 auto
 #__nuxt
   height: 100%
   position: relative
@@ -31,7 +35,7 @@ h1.title
   font-size: clamp(20px, 5vw, 30px)
 .card
   $card-radius: 8%
-  width: 100px
+  width: min(100px, 23vw)
   aspect-ratio: 1 / 1.5
   perspective: 1000px
   cursor: pointer
@@ -83,7 +87,7 @@ h1.title
     object-fit: cover
     object-position: center
 
-.btn
+.spread-option
   padding: 5px 10px
   border: 1px solid $primary
   border-radius: 20px
@@ -101,15 +105,51 @@ h1.title
     pointer-events: none
     opacity: .5
 
+@layer components
+  .app-button
+    display: inline-flex
+    align-items: center
+    justify-content: center
+    min-height: 2.5rem
+    padding: .375rem .875rem
+    border: 1px solid rgb(255 255 255 / .35)
+    border-radius: 9999px
+    font-size: .875rem
+    line-height: 1.25rem
+    cursor: pointer
+    transition: background-color .2s, border-color .2s
+    &:hover:not(:disabled)
+      background-color: rgb(255 255 255 / .1)
+      border-color: vars.$primary
+    &:focus-visible
+      outline: 2px solid vars.$primary
+      outline-offset: 2px
+    &:disabled
+      cursor: default
+      opacity: .5
+
+  .app-button--primary
+    background-color: vars.$primary
+    border-color: vars.$primary
+    color: vars.$bg-main
+    font-weight: 600
+    &:hover:not(:disabled)
+      background-color: #ebe6e8
+
+  .app-button--icon
+    width: 2.5rem
+    padding-inline: 0
+    font-size: 1.25rem
+
 .document
   p
-      margin-bottom: 20px
-  ol 
-      list-style: disc
-      padding-left: 20px
-  ul 
-      list-style: decimal
-      padding-left: 20px
+    margin-bottom: 20px
+  ol
+    list-style: disc
+    padding-left: 20px
+  ul
+    list-style: decimal
+    padding-left: 20px
 
 h2
   font-family: "Gosznak", sans-serif

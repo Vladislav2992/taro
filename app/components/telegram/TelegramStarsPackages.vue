@@ -56,11 +56,11 @@ const loadingMessage = computed(() => {
             <p v-if="owner && telegram.balance.value !== null" class="text-center text-sm opacity-80">
               Доступно раскладов: <strong>{{ telegram.balance.value }}</strong>
             </p>
-            <UiTextPreloader v-if="loadingMessage" :message="loadingMessage" />
-            <UiTextPreloader v-else-if="telegram.accountLoading.value" message="Подключаемся к Telegram" />
+            <AppPreloader v-if="loadingMessage" :message="loadingMessage" />
+            <AppPreloader v-else-if="telegram.accountLoading.value" message="Подключаемся к Telegram" />
             <div v-else-if="!owner" class="space-y-2 text-center">
               <p role="alert">Не удалось подтвердить аккаунт Telegram.</p>
-              <button type="button" class="rounded-xl border px-4 py-2" @click="telegram.refreshAccount">Повторить вход</button>
+              <button type="button" class="app-button" @click="telegram.refreshAccount">Повторить вход</button>
             </div>
 
             <template v-if="owner">
@@ -79,29 +79,29 @@ const loadingMessage = computed(() => {
                 <p v-else-if="!phase" role="status">Покупка сохранена. Можно продолжить с тем же заказом.</p>
                 <p v-if="balancePending && !phase" class="text-sm" role="status">Оплата подтверждена, но баланс пока не удалось обновить.</p>
                 <div class="flex flex-wrap gap-2">
-                  <button v-if="canResume" type="button" class="rounded-xl border px-4 py-2" @click="purchase(attempt.packageId)">
+                  <button v-if="canResume" type="button" class="app-button" @click="purchase(attempt.packageId)">
                     Продолжить покупку
                   </button>
                   <button
                     v-if="attempt.orderId && !canReset" type="button"
-                    class="rounded-xl border px-4 py-2 disabled:opacity-50" :disabled="!!phase" @click="checkStatus()"
+                    class="app-button" :disabled="!!phase" @click="checkStatus()"
                   >Проверить статус</button>
-                  <button v-if="balancePending && !phase" type="button" class="rounded-xl border px-4 py-2" @click="retryBalance">
+                  <button v-if="balancePending && !phase" type="button" class="app-button" @click="retryBalance">
                     Обновить баланс
                   </button>
-                  <button v-if="canReset" type="button" class="rounded-xl border px-4 py-2" @click="resetAttempt()">
+                  <button v-if="canReset" type="button" class="app-button" @click="resetAttempt()">
                     Выбрать новый пакет
                   </button>
                 </div>
                 <div v-if="canStartSeparate" class="space-y-2 text-sm">
                   <p>Оплата прежнего заказа ещё может подтвердиться. Начинайте отдельную покупку, только если Stars за прежний заказ не списались.</p>
-                  <button type="button" class="rounded-xl border px-4 py-2" @click="resetAttempt(true)">Выбрать пакет для отдельной покупки</button>
+                  <button type="button" class="app-button" @click="resetAttempt(true)">Выбрать пакет для отдельной покупки</button>
                 </div>
               </div>
 
               <div v-if="catalogError || restoreError" class="space-y-2">
                 <p role="alert">{{ restoreError ? 'Не удалось проверить предыдущие покупки.' : 'Пакеты Stars сейчас недоступны.' }}</p>
-                <button type="button" class="rounded-xl border px-4 py-2 disabled:opacity-50" :disabled="!!phase" @click="restore">
+                <button type="button" class="app-button" :disabled="!!phase" @click="restore">
                   Повторить загрузку
                 </button>
               </div>
@@ -125,7 +125,6 @@ const loadingMessage = computed(() => {
                       <path id="stroke0_495_28" d="M12.9998 12.0898C12.9998 12.0898 13.4087 15.9059 15.0012 17.4985C16.5937 19.091 20.4098 19.4998 20.4098 19.4998C20.4098 19.4998 16.5937 19.9087 15.0012 21.5012C13.4087 23.0937 12.9998 26.9098 12.9998 26.9098C12.9998 26.9098 12.591 23.0937 10.9985 21.5012C9.40595 19.9087 5.58984 19.4998 5.58984 19.4998C5.58984 19.4998 9.40595 19.091 10.9985 17.4985C12.591 15.9059 12.9998 12.0898 12.9998 12.0898Z"/>
                       </defs>
                     </svg>
-
                     <span class="flex flex-col items-baseline justify-between gap-x-3">
                       <strong>{{ item.title }}</strong>
                       <span class="block text-sm opacity-80">{{ item.description }}</span>

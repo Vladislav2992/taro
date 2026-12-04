@@ -3,10 +3,12 @@ const telegram = useTelegram()
 const actionMessage = ref('')
 const showManualLink = ref(false)
 const titleId = useId()
+const toast = useTemplateRef('toast')
 
 watch(telegram.user, () => {
   actionMessage.value = ''
   showManualLink.value = false
+  toast.value?.dismiss()
 })
 onMounted(() => {
   if (!telegram.referralData.value && !telegram.referralError.value) {
@@ -45,10 +47,14 @@ const copyReferralLink = async () => {
   if (!link) return
 
   const copied = await copyText(link)
+  if (link !== telegram.referralData.value?.referralLink) return
+
   showManualLink.value = !copied
   actionMessage.value = copied
-    ? 'Ссылка скопирована.'
+    ? ''
     : 'Не удалось скопировать ссылку. Скопируйте её вручную.'
+  if (copied) toast.value?.show('Ссылка скопирована')
+  else toast.value?.dismiss()
 }
 
 const shareReferralLink = async () => {
@@ -92,14 +98,14 @@ const shareReferralLink = async () => {
       Получите бесплатный расклад после первого успешного расклада друга.
     </p>
 
-    <UiTextPreloader
+    <AppPreloader
       v-if="telegram.referralLoading.value && !telegram.referralData.value"
       class="mt-3"
       message="Загружаем данные приглашений"
     />
     <div v-else-if="telegram.referralError.value" class="mt-3 text-sm" role="alert">
       <p class="mb-2">{{ telegram.referralError.value }}</p>
-      <button type="button" class="btn" @click="telegram.refreshReferralData">
+      <button type="button" class="app-button" @click="telegram.refreshReferralData">
         Повторить загрузку
       </button>
     </div>
@@ -107,14 +113,14 @@ const shareReferralLink = async () => {
       <div class="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
-          class="grow cursor-pointer rounded-full bg-white px-[10px] py-[5px] text-sm font-medium text-[#382b2e] transition-colors hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2"
+          class="app-button app-button--primary grow"
           @click="shareReferralLink"
         >
           Поделиться
         </button>
         <button
           type="button"
-          class="grow cursor-pointer rounded-full border border-white/30 px-[10px] py-[5px] text-sm transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+          class="app-button grow"
           @click="copyReferralLink"
         >
           Копировать ссылку
@@ -132,6 +138,7 @@ const shareReferralLink = async () => {
         :value="telegram.referralData.value.referralLink"
       >
     </template>
+    <UiAppToast ref="toast" />
   </section>
 </template>
 

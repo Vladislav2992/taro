@@ -25,6 +25,20 @@ const { cardDetails, selectedCardPosition } = storeToRefs(useCardDatailsModalSto
 const cardsFan = ref<IFanCard[]>([])
 const isSubmitting = ref(false)
 const readingError = ref(false)
+const rulesOpen = ref(false)
+const rulesButton = useTemplateRef<HTMLButtonElement>('rulesButton')
+const rulesTitle = useTemplateRef<HTMLElement>('rulesTitle')
+
+async function openRules() {
+  rulesOpen.value = true
+  await nextTick()
+  rulesTitle.value?.closest('[role="dialog"]')?.querySelector('button')?.focus()
+}
+
+function closeRules() {
+  rulesOpen.value = false
+  rulesButton.value?.focus()
+}
 
 const selectedCardPositionValue = computed((): string => {
   if (typeof selectedCardPosition.value !== 'number' || !currentSpread.value) return ''
@@ -144,6 +158,18 @@ useSeoMeta({
       {{ currentSpread.name }}
     </h1>
 
+    <button
+      v-if="currentSpread"
+      ref="rulesButton"
+      type="button"
+      aria-label="Правила расклада"
+      aria-haspopup="dialog"
+      class="absolute right-0 cursor-pointer opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+      @click="openRules"
+    >
+      <UiQuestionIcon class="rules-icon" aria-hidden="true" />
+    </button>
+
     <SpreadPlaygroundArea
       v-if="currentSpread"
       :selected-cards="selectedCards"
@@ -151,9 +177,9 @@ useSeoMeta({
       @card-click="showCardDescription" />
     <span v-if="currentSpread?.cardsCount" class="text-sm opacity-70">{{ selectedCards.length }}/{{ currentSpread?.cardsCount || 0 }}</span>
 
-    <UiTextPreloader v-if="layoutLoading" message="Загружаем расклад" />
+    <AppPreloader v-if="layoutLoading" message="Загружаем расклад" />
     <p v-else-if="layoutUnavailable" role="alert">Не удалось загрузить расклад.</p>
-    <UiTextPreloader
+    <AppPreloader
       v-else-if="isComplete && (!telegram.initialized.value || telegram.accountLoading.value)"
       message="Подключаемся к Telegram"
     />
@@ -173,12 +199,25 @@ useSeoMeta({
       <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
       <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
     </div>
-    <div v-else-if="currentSpread" class="text-center">
-      Выберите карты из веера и они займут свои позиции в раскладе<br>
-      Коснитесь открытой карты, чтобы узнать её значение.
-    </div>
-
     <SpreadFan v-if="cardsFan.length" :cards="cardsFan" @add-to-playground="addToPlayground" />
+
+    <Teleport to="body">
+      <Transition name="modal">
+        <UiAppModal
+          v-if="rulesOpen"
+          labelledby="spread-rules-title"
+          @close="closeRules"
+          @keydown.esc.stop.prevent="closeRules"
+          @keydown.tab.prevent
+        >
+          <div class="space-y-3 text-center">
+            <h2 id="spread-rules-title" ref="rulesTitle" class="text-xl">Правила расклада</h2>
+            <p>Выберите карты из веера, и они займут свои позиции в раскладе.</p>
+            <p>Коснитесь открытой карты, чтобы узнать её значение.</p>
+          </div>
+        </UiAppModal>
+      </Transition>
+    </Teleport>
 
     <Transition name="modal">
       <UiCardModal
@@ -189,3 +228,24 @@ useSeoMeta({
     </Transition>
   </div>
 </template>
+
+<style scoped>
+.rules-icon {
+  animation: rules-icon-turn 7s ease-in-out 7s infinite;
+}
+
+@keyframes rules-icon-turn {
+  0% {
+    transform: perspective(120px) rotateY(0deg);
+  }
+  10%, 100% {
+    transform: perspective(120px) rotateY(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rules-icon {
+    animation: none;
+  }
+}
+</style>

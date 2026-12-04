@@ -204,11 +204,17 @@ onMounted(async () => {
   <div v-if="needsCredit && telegram.isTelegram.value && telegram.user.value && !isProcessingTelegramReading" class="mt-3 text-center">
     <button
       v-if="telegram.balance.value !== null && telegram.balance.value > 0"
-      type="button" class="rounded-xl border px-4 py-2" @click="requestTelegramReading"
+      type="button" class="app-button app-button--primary" @click="requestTelegramReading"
     >Продолжить расклад за 1 кредит</button>
-    <button v-else type="button" class="rounded-xl border px-4 py-2" @click="starsModal = true">Пополнить баланс</button>
+    <button v-else type="button" class="app-button" @click="starsModal = true">Пополнить баланс</button>
   </div>
   <SpreadInterpretation v-if="interpretation" :content="interpretation" />
+  <div v-if="interpretation" class="text-center">
+    <NuxtLink to="/" class="flex items-center gap-3 justify-center opacity-50 hover:opacity-100 transition-opacity">
+      <UiIconArrow class="rotate-180" />
+      К раскладам
+    </NuxtLink>
+  </div>
   <TelegramCreditBalance v-if="telegramResultReady" class="mt-6" />
   <TelegramReferralShare
     v-if="telegramResultReady && interpretation && telegram.isTelegram.value && telegram.user.value"

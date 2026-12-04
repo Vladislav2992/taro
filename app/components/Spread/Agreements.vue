@@ -1,5 +1,4 @@
 <script setup lang="ts">
-
 interface IAgreementsProps {
   disabled?: boolean
   error?: boolean
@@ -18,11 +17,16 @@ const isAgreementChecked = ref<boolean>(true)
 const isOfertaChecked = ref<boolean>(true)
 
 const isDisabled = computed(() => {
-  return props.disabled || !isPolicyChecked.value || !isAgreementChecked.value || !isOfertaChecked.value
+  return (
+    props.disabled ||
+    !isPolicyChecked.value ||
+    !isAgreementChecked.value ||
+    !isOfertaChecked.value
+  )
 })
 
 const isModalOpen = computed(
-  () => isPolicyOpen.value || isAgreementOpen.value || isOfertaOpen.value
+  () => isPolicyOpen.value || isAgreementOpen.value || isOfertaOpen.value,
 )
 const closePolicyModal = () => {
   isPolicyOpen.value = false
@@ -49,62 +53,31 @@ const requestReading = () => {
 <template>
   <div class="flex flex-col gap-4">
     <div class="text-center">
-      Вы&nbsp;можете ознакомиться со&nbsp;значением карты, нажав на&nbsp;неё<br>
-      или получить развернутое трактование от ИИ<br>
-      <template v-if="telegramFree">Доступно раскладов: {{ telegramBalance ?? '…' }}</template>
+      <template v-if="telegramFree"
+        >Доступно раскладов: {{ telegramBalance ?? '…' }}</template
+      >
     </div>
+
     <button
       :disabled="isDisabled"
-      class="btn"
+      type="button"
+      class="app-button app-button--primary self-start mx-auto"
       @click="requestReading"
     >
-      {{ telegramFree ? (telegramBalance === 0 ? 'Пополнить баланс' : 'Получить расклад за 1 кредит') : 'Получить интерпретацию' }}
+      {{
+        telegramFree
+          ? telegramBalance === 0
+            ? 'Пополнить баланс'
+            : 'Получить расклад'
+          : 'Получить интерпретацию'
+      }}
     </button>
-    <div v-if="error" class="text-red-500 text-center">Что-то случилось, попробуйте ещё раз</div>
-    <div class="checkbox-wrapper">
-      <input
-        id="agreement"
-        v-model="isAgreementChecked"
-        type="checkbox"
-        name=""
-      >
-      <label for="agreement">я даю согласие на </label>
-      <span
-        class="underline hover:no-underline cursor-pointer"
-        @click="isAgreementOpen = true"
-      >
-        обработку персональных данных</span
-      >
+    <div class="text-center text-sm opacity-70">
+      Нажмите на карту, чтобы узнать её значение<br>
+      или получите развернутое трактование от ИИ
     </div>
-    <div class="checkbox-wrapper">
-      <input
-        id="privat-policy"
-        v-model="isPolicyChecked"
-        type="checkbox"
-        name=""
-      >
-      <label for="privat-policy">я ознакомлен с </label>
-      <span
-        class="underline hover:no-underline cursor-pointer"
-        @click="isPolicyOpen = true"
-      >
-        политикой конфиденциальности</span
-      >
-    </div>
-    <div class="checkbox-wrapper">
-      <input
-        id="oferta"
-        v-model="isOfertaChecked"
-        type="checkbox"
-        name=""
-        >
-      <label for="oferta">я ознакомлен с </label>
-      <span
-        class="underline hover:no-underline cursor-pointer"
-        @click="isOfertaOpen = true"
-      >
-        публичной офертой</span
-      >
+    <div v-if="error" class="text-red-500 text-center">
+      Что-то случилось, попробуйте ещё раз
     </div>
   </div>
 
