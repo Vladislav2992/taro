@@ -171,6 +171,75 @@ retry, account isolation and balance-refresh scenarios.
 
 ### Telegram webhook
 
+#### Diagnosing a pending Stars order on Vercel
+
+Record the internal order ID, UTC time and client `[stars checkout]` events.
+`invoice_callback: failed` with a server `pending` status means the Mini App
+received a failure callback and the last read saw no persisted checkout approval.
+Use the webhook evidence to determine where the payment stopped. The structured
+events below exist only on builds containing this instrumentation. For earlier
+deployments, use the original request and function error logs.
+
+For the bot used by that deployment, run this read-only PowerShell check in a
+private terminal. The token is entered without echo, and the command prints only
+selected fields. Inspect any reported error text locally before sharing it.
+
+```powershell
+$taroBotSecret = Read-Host 'Bot token for this deployment' -AsSecureString
+try {
+  $taroBotToken = [System.Net.NetworkCredential]::new('', $taroBotSecret).Password
+  $taroWebhook = Invoke-RestMethod -Uri ("https://api.telegram.org/bot{0}/getWebhookInfo" -f $taroBotToken) -ErrorAction Stop
+  if (-not $taroWebhook.ok) { throw 'Bot API returned an error' }
+  $taroWebhook.result | Select-Object url, allowed_updates, pending_update_count,
+    @{n='last_error_utc';e={if ($_.last_error_date) {[DateTimeOffset]::FromUnixTimeSeconds($_.last_error_date).UtcDateTime}}},
+    last_error_message
+} catch {
+  Write-Warning 'getWebhookInfo failed. Verify the token and Bot API connectivity privately.'
+} finally {
+  Remove-Variable taroBotToken,taroBotSecret,taroWebhook -ErrorAction SilentlyContinue
+}
+```
+
+1. Compare the URL with the stable deployment hostname and exact
+   `/api/telegram/webhook` path. If Telegram returns an explicit subscription
+   list, check that it includes `pre_checkout_query` and `message`. The
+   default subscription includes both types. Compare the last error timestamp with
+   the purchase and check whether the pending count is growing.
+2. Check the public endpoint without a secret using
+   `curl.exe -sS -o NUL -w "%{http_code}\n" -X POST "https://<deployment-host>/api/telegram/webhook"`.
+   Expect `401` from Nitro. Follow no redirects during this check. A 3xx, a
+   protection challenge, or an HTTP error with no matching `received` log
+   points to the hostname, Deployment Protection, firewall, redirects or
+   middleware before Nitro. Keep the application-level secret check in place.
+3. In **Vercel → Project → Logs**, select the deployment and environment,
+   filter to `POST /api/telegram/webhook`, set the purchase time window, and
+   search for `[stars webhook]` and the internal order ID. If the request never
+   reached the route, it will have no order ID in the logs.
+4. `secret_rejected` with `401` means the incoming header failed validation.
+   A `503` at the secret stage means the environment variable is missing or
+   invalid. Compare the deployment's private `NUXT_TELEGRAM_WEBHOOK_SECRET`
+   with the secret used when registering that bot, without copying either value
+   to logs. A `404` points to routing and a `403` may be produced by the edge
+   or access controls. A `500` reached by Nitro requires the runtime error
+   details from the same invocation.
+5. Trace `checkout_started` → `acquire_and_begin` →
+   `sql_and_commit` → `checkout_decision` → `answer_started` →
+   `answer_accepted`. A rejected decision leaves the order pending.
+   An approval commits before the Bot API call, so it can leave
+   `checkout_approved` if the answer fails. Compare the 4-second database
+   budget, 2.5-second Bot API timeout, and Telegram's 10-second checkout window.
+   The timings separate transaction entry (including acquisition and BEGIN)
+   from SQL and transaction completion. `database_error` contains only a
+   SQLSTATE where available. `502` or `504` at the answer stage correspond
+   to a Bot API failure or timeout.
+6. Find the later `successful_payment` event for the same order. Follow
+   `payment_started` to `payment_processed`, or `incident_saved` for an
+   event requiring reconciliation. A `503` at payment confirmation leaves
+   Telegram free to redeliver. Only the server transaction marks the order
+   paid and credits the account.
+
+These checks do not register a webhook or perform a payment.
+
 Apply [`20261202_telegram_stars_webhook_incidents.sql`](server/database/migrations/20261202_telegram_stars_webhook_incidents.sql)
 after the Stars credits migration and before accepting webhook traffic. The
 incident table stores only the update ID, a reason and the invoice, payer,

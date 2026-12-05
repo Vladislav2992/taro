@@ -1,9 +1,9 @@
 import { createError } from 'h3'
 
 const packages = [
-  { packageId: 'single', title: '1 кредит Taro', description: 'Один подробный расклад Таро.', credits: 1, priceKey: 'starsPriceSingle' },
-  { packageId: 'medium', title: '3 кредита Taro', description: 'Три подробных расклада Таро.', credits: 3, priceKey: 'starsPriceMedium' },
-  { packageId: 'large', title: '10 кредитов Taro', description: 'Десять подробных раскладов Таро.', credits: 10, priceKey: 'starsPriceLarge' },
+  { packageId: 'single', title: '1 кредит Taro', description: 'Для одного вопроса', credits: 1, priceKey: 'starsPriceSingle' },
+  { packageId: 'medium', title: '3 кредита Taro', description: 'Для нескольких перспектив', credits: 3, priceKey: 'starsPriceMedium' },
+  { packageId: 'large', title: '10 кредитов Taro', description: 'Для регулярной практики', credits: 10, priceKey: 'starsPriceLarge' },
 ] as const
 
 export type StarsPackageId = typeof packages[number]['packageId']

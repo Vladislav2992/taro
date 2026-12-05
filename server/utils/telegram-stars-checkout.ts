@@ -20,13 +20,18 @@ async function checkoutQuery<T>(query: PromiseLike<T>, signal?: AbortSignal) {
   return rows
 }
 
-export async function approveTelegramStarsCheckout(sql: Sql, checkout: TelegramStarsCheckout, signal?: AbortSignal) {
+export async function approveTelegramStarsCheckout(sql: Sql, checkout: TelegramStarsCheckout, signal?: AbortSignal,
+  timing?: (stage: 'acquire_and_begin' | 'sql_and_commit', durationMs: number) => void) {
   const { id, telegramId, orderId, currency, amount } = checkout
   if (!isTelegramStarsOrderId(orderId) || currency !== 'XTR') return false
   signal?.throwIfAborted()
 
+  const started = performance.now()
+  let entered: number | undefined
   try {
     return await sql.begin(async (tx) => {
+      entered = performance.now()
+      timing?.('acquire_and_begin', entered - started)
       await checkoutQuery(tx`
         SELECT set_config('statement_timeout', '1800ms', true),
           set_config('lock_timeout', '900ms', true), set_config('idle_in_transaction_session_timeout', '4s', true)
@@ -63,6 +68,9 @@ export async function approveTelegramStarsCheckout(sql: Sql, checkout: TelegramS
     if (typeof error === 'object' && error !== null && 'constraint_name' in error
       && error.constraint_name === 'telegram_stars_orders_pre_checkout_query_id_key') return false
     throw error
+  } finally {
+    if (entered === undefined) timing?.('acquire_and_begin', performance.now() - started)
+    else timing?.('sql_and_commit', performance.now() - entered)
   }
 }
 

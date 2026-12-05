@@ -73,6 +73,7 @@ interface PaymentIncident {
 }
 
 interface TelegramWebhookHandlers {
+  observe?: (kind: PaymentKind | 'pre_checkout_query' | 'ignored', orderId?: string) => void
   approve: (checkout: TelegramStarsCheckout) => Promise<boolean>
   answer: (id: string, approved: boolean) => Promise<void>
   confirm: (payment: NonNullablePayment) => Promise<unknown>
@@ -108,6 +109,7 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
       amount: positiveInteger(payment?.total_amount),
       chargeId: safeText(payment?.telegram_payment_charge_id, 512),
     }
+    handlers.observe?.(kind, evidence.orderId && isTelegramStarsOrderId(evidence.orderId) ? evidence.orderId : undefined)
     const archive = async (reason: string) => {
       try {
         await handlers.archive({ updateId, kind, reason, evidence })
@@ -146,6 +148,7 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
     const id = safeText(query?.id, 512)
     if (!id) throw createError({ statusCode: 400, statusMessage: 'Invalid Telegram checkout query ID' })
     const orderId = safeText(query?.invoice_payload, 128)
+    handlers.observe?.('pre_checkout_query', orderId && isTelegramStarsOrderId(orderId) ? orderId : undefined)
     const telegramId = telegramUserId(query?.from)
     const amount = positiveInteger(query?.total_amount)
     const currency = safeText(query?.currency, 12)
@@ -159,5 +162,7 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
       }
     }
     await handlers.answer(id, approved)
+    return
   }
+  handlers.observe?.('ignored')
 }

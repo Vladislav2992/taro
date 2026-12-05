@@ -37,20 +37,90 @@ async function* requestChunks(event: H3Event) {
 }
 
 export default defineEventHandler(async (event) => {
-  verifyTelegramWebhookSecret(useRuntimeConfig(event).telegramWebhookSecret, getHeader(event, 'x-telegram-bot-api-secret-token'))
-  const botToken = getTelegramBotToken(event)
-  if (Number(getHeader(event, 'content-length')) > TELEGRAM_UPDATE_MAX_BYTES) {
-    throw createError({ statusCode: 413, statusMessage: 'Telegram update is too large' })
+  const started = performance.now()
+  let kind: string | undefined
+  let orderId: string | undefined
+  let stage = 'secret'
+  let status = 200
+  const trace = (name: string, fields: Record<string, string | number | boolean> = {}) =>
+    console.info('[stars webhook]', { event: name, kind, orderId, ...fields })
+  const traceDatabaseError = (cause: unknown) => {
+    const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
+    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) trace('database_error', { code })
   }
-  const body = await parseTelegramWebhookBody(requestChunks(event))
-  await processTelegramWebhookUpdate(body, {
-    approve: (checkout) => runTelegramCheckoutWithBudget((signal) =>
-      withTelegramCheckoutDatabase(signal, (sql) => approveTelegramStarsCheckout(sql, checkout, signal))),
-    answer: (id, approved) => answerTelegramPreCheckoutQuery(botToken, approved
-      ? { pre_checkout_query_id: id, ok: true }
-      : { pre_checkout_query_id: id, ok: false, error_message: 'Заказ недоступен. Откройте Taro и создайте новый заказ.' }),
-    confirm: (payment) => confirmTelegramStarsPurchase(useDatabase(), payment),
-    archive: (incident) => archiveTelegramPaymentIncident(useDatabase(), incident),
-  })
-  return { ok: true }
+  trace('received')
+  try {
+    verifyTelegramWebhookSecret(useRuntimeConfig(event).telegramWebhookSecret, getHeader(event, 'x-telegram-bot-api-secret-token'))
+    trace('secret_verified')
+    stage = 'body'
+    const botToken = getTelegramBotToken(event)
+    if (Number(getHeader(event, 'content-length')) > TELEGRAM_UPDATE_MAX_BYTES) {
+      throw createError({ statusCode: 413, statusMessage: 'Telegram update is too large' })
+    }
+    const body = await parseTelegramWebhookBody(requestChunks(event))
+    stage = 'dispatch'
+    await processTelegramWebhookUpdate(body, {
+      observe: (eventKind, id) => {
+        kind = eventKind
+        orderId = id
+        trace('update')
+      },
+      approve: async (checkout) => {
+        stage = 'checkout_decision'
+        trace('checkout_started')
+        const approved = await runTelegramCheckoutWithBudget((signal) =>
+          withTelegramCheckoutDatabase(signal, async (sql) => {
+            try {
+              return await approveTelegramStarsCheckout(sql, checkout, signal,
+                (step, duration) => trace(step, { durationMs: Math.round(duration) }))
+            } catch (cause) {
+              traceDatabaseError(cause)
+              throw cause
+            }
+          }))
+        trace('checkout_decision', { approved })
+        return approved
+      },
+      answer: async (id, approved) => {
+        stage = 'answer_pre_checkout'
+        const answerStarted = performance.now()
+        trace('answer_started', { approved })
+        try {
+          await answerTelegramPreCheckoutQuery(botToken, approved
+            ? { pre_checkout_query_id: id, ok: true }
+            : { pre_checkout_query_id: id, ok: false, error_message: 'Заказ недоступен. Откройте Taro и создайте новый заказ.' })
+          trace('answer_accepted', { durationMs: Math.round(performance.now() - answerStarted) })
+        } catch (cause) {
+          trace('answer_failed', { durationMs: Math.round(performance.now() - answerStarted) })
+          throw cause
+        }
+      },
+      confirm: async (payment) => {
+        stage = 'confirm_payment'
+        trace('payment_started')
+        try {
+          const result = await confirmTelegramStarsPurchase(useDatabase(), payment)
+          trace('payment_processed')
+          return result
+        } catch (cause) {
+          traceDatabaseError(cause)
+          throw cause
+        }
+      },
+      archive: async (incident) => {
+        stage = 'archive_incident'
+        await archiveTelegramPaymentIncident(useDatabase(), incident)
+        trace('incident_saved')
+      },
+    })
+    return { ok: true }
+  } catch (error) {
+    if (error && typeof error === 'object' && 'statusCode' in error && typeof error.statusCode === 'number') {
+      status = error.statusCode
+    } else status = 500
+    if (stage === 'secret') trace('secret_rejected', { status })
+    throw error
+  } finally {
+    trace('finished', { stage, status, durationMs: Math.round(performance.now() - started) })
+  }
 })

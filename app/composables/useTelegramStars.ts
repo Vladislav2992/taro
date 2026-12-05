@@ -31,6 +31,7 @@ interface StarsAttempt {
 const api = '/api/telegram/stars'
 const pollInterval = 2_000
 const pollBudget = 20_000
+const invoiceBudget = 120_000
 const pendingStatuses = new Set(['pending', 'checkout_approved', 'refund_pending'])
 const storageKey = (owner: string) => `taro:stars:${owner}`
 
@@ -79,6 +80,10 @@ export function useTelegramStars() {
   const telegram = useTelegram()
   const opened = useTelegramStarsModal()
   const packages = ref<StarsPackage[]>([])
+  const recentOrders = ref<StarsOrder[]>([])
+  const choosingPackage = ref(false)
+  const separatePurchase = ref(false)
+  const invoiceOpen = ref(false)
   const order = ref<StarsOrder | null>(null)
   const attempt = ref<StarsAttempt | null>(null)
   const phase = ref<'catalog' | 'creating' | 'checking' | 'polling' | 'balance' | null>(null)
@@ -91,17 +96,30 @@ export function useTelegramStars() {
   const restored = ref(false)
   let operation: AbortController | undefined
   let invoiceCallback: symbol | undefined
+  let invoiceTimer: ReturnType<typeof setTimeout> | undefined
   let checkAfterCallback = false
+  const seenPaid = new Set<string>()
 
   const owner = computed(() => telegram.isTelegram.value && telegram.initData.value ? telegram.user.value?.id : undefined)
-  const canStart = computed(() => Boolean(owner.value && restored.value && !attempt.value && !phase.value))
-  const canResume = computed(() => Boolean(attempt.value && !phase.value
+  const canStart = computed(() => Boolean(owner.value && restored.value && !phase.value && !invoiceOpen.value
+    && (!attempt.value || choosingPackage.value)))
+  const canResume = computed(() => Boolean(attempt.value && !phase.value && !invoiceOpen.value
     && ((!order.value && attempt.value.requestKey && !attempt.value.orderId)
       || (order.value?.status === 'pending' && !attempt.value.invoiceOpened))))
   const canReset = computed(() => Boolean(!phase.value && order.value
     && ['paid', 'expired', 'refunded'].includes(order.value.status)))
-  const canStartSeparate = computed(() => !phase.value && order.value?.status === 'checkout_approved'
-    && Boolean(order.value.expiresAt && Date.parse(order.value.expiresAt) <= Date.now()))
+  const needsWarning = computed(() => Boolean(restoreError.value || attempt.value?.invoiceOpened && !canReset.value
+    || recentOrders.value.some((item) => item.orderId !== order.value?.orderId && pendingStatuses.has(item.status))))
+
+  function trace(event: string, details: Record<string, string> = {}) {
+    console.debug('[stars checkout]', { event, ...details })
+  }
+
+  function clearInvoice() {
+    clearTimeout(invoiceTimer)
+    invoiceCallback = undefined
+    invoiceOpen.value = false
+  }
 
   function stop() {
     operation?.abort()
@@ -162,9 +180,11 @@ export function useTelegramStars() {
   }
 
   async function acceptOrder(value: StarsOrder, signal: AbortSignal) {
-    const alreadyPaid = order.value?.status === 'paid'
     order.value = value
-    if (value.status === 'paid' && !alreadyPaid) {
+    recentOrders.value = [value, ...recentOrders.value.filter((item) => item.orderId !== value.orderId)]
+    trace('server_status', { orderId: value.orderId, status: value.status })
+    if (value.status === 'paid' && !seenPaid.has(value.orderId)) {
+      seenPaid.add(value.orderId)
       delayed.value = false
       balancePending.value = true
       await refreshBalance(signal)
@@ -186,6 +206,7 @@ export function useTelegramStars() {
       }
       try {
         const recent = await request<StarsOrder[]>('/orders')
+        recentOrders.value = recent
         const pending = recent.find((item) => pendingStatuses.has(item.status))
         const current = attempt.value
         const value = current?.orderId
@@ -194,6 +215,11 @@ export function useTelegramStars() {
         if (value) {
           if (!current) save({ packageId: value.packageId, orderId: value.orderId, invoiceOpened: true }, userId)
           await acceptOrder(value, signal)
+        }
+        if (recent.some((item) => item.status === 'paid' && !seenPaid.has(item.orderId))) {
+          for (const item of recent) if (item.status === 'paid') seenPaid.add(item.orderId)
+          balancePending.value = true
+          await refreshBalance(signal)
         }
         restored.value = true
       } catch {
@@ -207,6 +233,9 @@ export function useTelegramStars() {
     const id = attempt.value?.orderId
     if (!id) return
     return run(poll ? 'polling' : 'checking', async ({ userId, request, signal }) => {
+      trace('status_check_started', { orderId: id, mode: poll ? 'polling' : 'single' })
+      let reason = 'completed'
+      let observedPending = false
       delayed.value = false
       const budget = new AbortController()
       const timer = poll ? setTimeout(() => budget.abort(), pollBudget) : undefined
@@ -216,6 +245,7 @@ export function useTelegramStars() {
       try {
         while (!deadline.aborted) {
           const value = await request<StarsOrder>(`/orders/${encodeURIComponent(id)}`, undefined, deadline)
+          observedPending = value.status === 'pending'
           await acceptOrder(value, signal)
           if (value.status !== 'pending' && value.status !== 'checkout_approved') return
           if (hint.value === 'cancelled' && value.status === 'pending' && attempt.value) {
@@ -226,10 +256,23 @@ export function useTelegramStars() {
           await delay(pollInterval, deadline)
         }
       } catch (failure) {
+        reason = signal.aborted ? 'aborted' : deadline.aborted ? 'deadline' : 'request_error'
         if (!deadline.aborted || signal.aborted) throw failure
       } finally {
+        if (reason === 'completed' && budget.signal.aborted) reason = 'deadline'
+        trace('status_check_finished', { orderId: id, reason })
         clearTimeout(timer)
         signal.removeEventListener('abort', cancel)
+      }
+      if (hint.value === 'failed' && observedPending && order.value?.status === 'pending' && attempt.value) {
+        // A timeout of the request itself is ambiguous. Confirm a fresh pending
+        // status before allowing a retry after a failed invoice callback.
+        const value = await request<StarsOrder>(`/orders/${encodeURIComponent(id)}`)
+        await acceptOrder(value, signal)
+        if (value.status === 'pending') {
+          save({ ...attempt.value, invoiceOpened: false }, userId)
+          return
+        }
       }
       delayed.value = hint.value !== 'cancelled' || order.value?.status === 'checkout_approved'
     }, true)
@@ -247,33 +290,49 @@ export function useTelegramStars() {
     save({ ...attempt.value, invoiceOpened: true, orderId: value.orderId }, userId)
     const callback = Symbol()
     invoiceCallback = callback
+    invoiceOpen.value = true
     hint.value = null
     delayed.value = false
+    const finish = (status: TelegramInvoiceStatus, event: string) => {
+      if (owner.value !== userId || attempt.value?.orderId !== value.orderId || invoiceCallback !== callback) return
+      clearInvoice()
+      trace(event, { orderId: value.orderId, status })
+      hint.value = status
+      checkAfterCallback = true
+      flushInvoiceCheck()
+    }
+    invoiceTimer = setTimeout(() => finish('pending', 'invoice_callback_timeout'), invoiceBudget)
     try {
+      trace('invoice_open', { orderId: value.orderId })
       sdk.openInvoice(url.href, (status) => {
-        if (owner.value !== userId || attempt.value?.orderId !== value.orderId || invoiceCallback !== callback) return
-        invoiceCallback = undefined
-        hint.value = status
-        checkAfterCallback = true
-        flushInvoiceCheck()
+        const result = status === 'paid' || status === 'cancelled' || status === 'failed' ? status : 'pending'
+        finish(result, 'invoice_callback')
       })
     } catch {
-      invoiceCallback = undefined
+      clearInvoice()
+      trace('invoice_open_error', { orderId: value.orderId })
       error.value = 'Не удалось открыть счёт. Проверьте состояние заказа.'
     }
   }
 
   function purchase(packageId: string) {
-    if (!(canStart.value || (canResume.value && attempt.value?.packageId === packageId))) return
+    const reuse = canResume.value && attempt.value?.packageId === packageId
+    if (!(reuse || (canStart.value && (!needsWarning.value || separatePurchase.value)))) return
     if (!getInvoiceSdk()) {
       error.value = 'Не удалось открыть счёт. Обновите Telegram и попробуйте снова.'
       return
     }
     return run('creating', async ({ userId, request, signal }) => {
-      let current = attempt.value
+      let current = reuse ? attempt.value : null
+      choosingPackage.value = false
+      separatePurchase.value = false
+      trace('purchase_started', { packageId, mode: reuse ? 'retry' : 'new' })
       if (!current) {
         current = { packageId, requestKey: crypto.randomUUID() }
         save(current, userId)
+        order.value = null
+        hint.value = null
+        delayed.value = false
       }
       const value = current.requestKey
         ? await request<StarsOrder>('/orders', { method: 'POST', body: { packageId, requestKey: current.requestKey } })
@@ -285,24 +344,30 @@ export function useTelegramStars() {
     })
   }
 
-  function resetAttempt(separate = false) {
-    if (!(separate ? canStartSeparate.value : canReset.value) || !owner.value) return
-    try {
-      save(null, owner.value)
-      order.value = null
-      hint.value = null
-      delayed.value = false
-      balancePending.value = false
-      error.value = ''
-      if (!separate) void restore()
-    } catch {
-      error.value = 'Не удалось сохранить состояние покупки. Попробуйте позже.'
-    }
+  function choosePackage() {
+    choosingPackage.value = true
+    separatePurchase.value = false
+  }
+
+  function reviewOrder(value: StarsOrder) {
+    if (phase.value || invoiceOpen.value || !owner.value || value.orderId === order.value?.orderId) return
+    save({ packageId: value.packageId, orderId: value.orderId, invoiceOpened: true }, owner.value)
+    order.value = value
+    hint.value = null
+    error.value = ''
+    delayed.value = false
+    choosingPackage.value = false
+    separatePurchase.value = false
+    void checkStatus()
   }
 
   watch([owner, telegram.initData], ([userId]) => {
     stop()
-    invoiceCallback = undefined
+    clearInvoice()
+    seenPaid.clear()
+    recentOrders.value = []
+    choosingPackage.value = false
+    separatePurchase.value = false
     checkAfterCallback = false
     attempt.value = userId ? loadAttempt(userId) : null
     order.value = null
@@ -318,17 +383,20 @@ export function useTelegramStars() {
   }, { immediate: true, flush: 'sync' })
   watch(opened, (visible) => {
     stop()
+    choosingPackage.value = false
+    separatePurchase.value = false
     if (visible) void restore()
     else flushInvoiceCheck()
   }, { flush: 'sync' })
   onScopeDispose(() => {
-    invoiceCallback = undefined
+    clearInvoice()
     stop()
   })
 
   return {
     opened, owner, packages, order, attempt, phase, catalogError, restoreError, error, hint, delayed,
-    balancePending, canStart, canResume, canReset, canStartSeparate, restore, checkStatus, purchase, resetAttempt,
+    balancePending, canStart, canResume, canReset, needsWarning, restore, checkStatus, purchase,
+    recentOrders, choosingPackage, separatePurchase, invoiceOpen, choosePackage, reviewOrder,
     retryBalance: () => run('balance', ({ signal }) => refreshBalance(signal)),
   }
 }

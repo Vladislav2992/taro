@@ -2,7 +2,8 @@
 const telegram = useTelegram()
 const {
   opened, owner, packages, order, attempt, phase, catalogError, restoreError, error, hint, delayed, balancePending,
-  canStart, canResume, canReset, canStartSeparate, restore, checkStatus, purchase, resetAttempt, retryBalance,
+  canStart, canResume, canReset, needsWarning, restore, checkStatus, purchase, retryBalance,
+  recentOrders, choosingPackage, separatePurchase, invoiceOpen, choosePackage, reviewOrder,
 } = useTelegramStars()
 
 const dialog = ref<HTMLElement>()
@@ -36,8 +37,12 @@ const loadingMessage = computed(() => {
   if (phase.value === 'polling') return 'Ждём подтверждения платежа'
   if (phase.value === 'checking') return 'Проверяем заказ'
   if (phase.value === 'balance') return 'Обновляем баланс'
+  if (invoiceOpen.value) return 'Счёт открыт в Telegram'
   return ''
 })
+
+const otherOrders = computed(() => recentOrders.value.filter((item) =>
+  item.orderId !== order.value?.orderId && ['pending', 'checkout_approved', 'paid', 'refund_pending'].includes(item.status)))
 </script>
 
 <template>
@@ -70,7 +75,9 @@ const loadingMessage = computed(() => {
                 <p v-else-if="order?.status === 'expired'" role="status">Срок заказа истёк. Можно начать новую покупку.</p>
                 <p v-else-if="order?.status === 'refunded'" role="status">Платёж возвращён.</p>
                 <p v-else-if="order?.status === 'refund_pending'" role="status">Возврат обрабатывается.</p>
-                <p v-else-if="hint === 'failed' && order?.status !== 'checkout_approved'" role="status">Telegram не подтвердил оплату. Проверьте состояние заказа.</p>
+                <p v-else-if="hint === 'failed' && order?.status !== 'checkout_approved'" role="status">
+                  Telegram сообщил об ошибке оплаты. {{ canResume ? 'Можно попробовать снова.' : 'Проверьте состояние заказа.' }}
+                </p>
                 <p v-else-if="order?.status === 'checkout_approved' || delayed || hint === 'paid' || hint === 'pending'" role="status">
                   Подтверждение ещё не получено. Проверьте статус позже.
                 </p>
@@ -80,22 +87,18 @@ const loadingMessage = computed(() => {
                 <p v-if="balancePending && !phase" class="text-sm" role="status">Оплата подтверждена, но баланс пока не удалось обновить.</p>
                 <div class="flex flex-wrap gap-2">
                   <button v-if="canResume" type="button" class="app-button" @click="purchase(attempt.packageId)">
-                    Продолжить покупку
+                    Попробовать снова
                   </button>
                   <button
                     v-if="attempt.orderId && !canReset" type="button"
-                    class="app-button" :disabled="!!phase" @click="checkStatus()"
-                  >Проверить статус</button>
+                    class="app-button" :disabled="!!phase || invoiceOpen" @click="checkStatus()"
+                  >Проверить состояние заказа</button>
                   <button v-if="balancePending && !phase" type="button" class="app-button" @click="retryBalance">
                     Обновить баланс
                   </button>
-                  <button v-if="canReset" type="button" class="app-button" @click="resetAttempt()">
-                    Выбрать новый пакет
+                  <button v-if="!choosingPackage" type="button" class="app-button" @click="choosePackage">
+                    Выбрать другой пакет
                   </button>
-                </div>
-                <div v-if="canStartSeparate" class="space-y-2 text-sm">
-                  <p>Оплата прежнего заказа ещё может подтвердиться. Начинайте отдельную покупку, только если Stars за прежний заказ не списались.</p>
-                  <button type="button" class="app-button" @click="resetAttempt(true)">Выбрать пакет для отдельной покупки</button>
                 </div>
               </div>
 
@@ -106,10 +109,14 @@ const loadingMessage = computed(() => {
                 </button>
               </div>
 
-              <ul v-if="!attempt && !catalogError && packages.length" class="space-y-2">
+              <label v-if="(!attempt || choosingPackage) && needsWarning" class="flex items-start gap-2 text-sm">
+                <input v-model="separatePurchase" type="checkbox">
+                <span>Предыдущая оплата ещё может подтвердиться. Я хочу начать отдельную покупку и понимаю, что Stars могут списаться за оба заказа.</span>
+              </label>
+              <ul v-if="(!attempt || choosingPackage) && !catalogError && packages.length" class="space-y-2">
                 <li v-for="item in packages" :key="item.packageId">
                   <button
-                    type="button" :disabled="!canStart"
+                    type="button" :disabled="!(canResume && attempt?.packageId === item.packageId) && (!canStart || (needsWarning && !separatePurchase))"
                     class="flex items-center gap-3 w-full rounded-xl border border-primary/40 px-4 py-3 text-left transition-colors hover:border-primary disabled:opacity-50"
                     @click="purchase(item.packageId)"
                   >
@@ -137,6 +144,17 @@ const loadingMessage = computed(() => {
                   </button>
                 </li>
               </ul>
+              <details v-if="otherOrders.length" class="text-sm">
+                <summary>Другие заказы</summary>
+                <ul class="mt-2 space-y-2">
+                  <li v-for="item in otherOrders" :key="item.orderId">
+                    <button type="button" class="app-button" :disabled="!!phase || invoiceOpen" @click="reviewOrder(item)">
+                      {{ item.credits }} кредитов · {{ item.amountXtr }} Stars · {{ item.orderId.slice(-8) }}
+                      {{ item.status === 'paid' ? '· оплачен' : '' }}
+                    </button>
+                  </li>
+                </ul>
+              </details>
             </template>
           </div>
         </UiAppModal>

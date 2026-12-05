@@ -14,7 +14,7 @@ const selectors: { key: keyof Omit<MockSettings, 'delay'>; title: string; option
   { key: 'auth', title: 'Профиль', options: [['ok', 'Авторизован'], ['none', 'Без авторизации'], ['error', 'Ошибка авторизации']] },
   { key: 'referral', title: 'Приглашения', options: [['active', 'Есть приглашённые'], ['zero', 'Нет приглашённых'], ['error', 'Ошибка загрузки']] },
   { key: 'prices', title: 'Цены Stars', options: [['test', '1 / 1 / 1'], ['commercial', '150 / 390 / 990']] },
-  { key: 'payment', title: 'Оплата', options: [['paid', 'Успех'], ['cancelled', 'Отмена'], ['failed', 'Ошибка'], ['pending', 'В обработке'], ['delayed', 'Позднее подтверждение'], ['lost', 'Потеря ответа POST'], ['expired', 'Истёкший заказ'], ['balance-error', 'Ошибка обновления баланса'], ['refund_pending', 'Возврат в обработке'], ['refunded', 'Возвращён']] },
+  { key: 'payment', title: 'Оплата', options: [['paid', 'Успех'], ['cancelled', 'Отмена'], ['failed', 'Ошибка'], ['pending', 'В обработке'], ['delayed', 'Позднее подтверждение'], ['lost-callback', 'Потеря callback после оплаты'], ['lost', 'Потеря ответа POST'], ['expired', 'Истёкший заказ'], ['balance-error', 'Ошибка обновления баланса'], ['refund_pending', 'Возврат в обработке'], ['refunded', 'Возвращён']] },
   { key: 'reading', title: 'Интерпретация', options: [['normal', 'Успех'], ['short', 'Короткая'], ['long', 'Длинная'], ['slow', 'Длительная генерация'], ['error', 'Ошибка'], ['saved', 'Сохранённый результат']] },
   { key: 'network', title: 'Сеть', options: [['ok', 'Работает'], ['error', 'Ошибка запросов']] },
 ]
@@ -49,7 +49,8 @@ function finish(status?: MockInvoiceStatus) {
   const invoice = mockInvoice.value
   if (!invoice) return
   mockInvoice.value = undefined
-  invoice.callback(status ?? mockBackend.confirmInvoice(invoice.url))
+  const result = status ?? mockBackend.confirmInvoice(invoice.url)
+  if (status || mockBackend.snapshot().settings.payment !== 'lost-callback') invoice.callback(result)
 }
 </script>
 
