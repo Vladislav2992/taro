@@ -4,6 +4,7 @@ import { createJiti } from 'jiti'
 export async function testStarsOrderPersistence(db) {
   const jiti = createJiti(import.meta.url, { fsCache: false })
   const { createStarsOrder, getStarsOrder, listStarsOrders } = await jiti.import('../server/utils/telegram-stars-orders.ts')
+  const { getStarsPackages } = await jiti.import('../server/utils/telegram-stars-packages.ts')
   const { confirmTelegramStarsPurchase } = await jiti.import('../server/utils/telegram-credits.ts')
   const owner = 'invoice-owner'
   const other = 'invoice-other'
@@ -37,9 +38,10 @@ export async function testStarsOrderPersistence(db) {
   assert.equal(order.amountXtr, 1)
   assert.equal(order.invoiceUrl, 'https://t.me/$fixture1')
   assert.equal(order.expiresAt - order.createdAt, 30 * 60_000)
+  const selectedPackage = getStarsPackages(config).find(({ packageId }) => packageId === 'medium')
   assert.deepEqual(calls[0], {
-    title: '3 кредита Taro', description: 'Три подробных расклада Таро.', payload: order.orderId,
-    provider_token: '', currency: 'XTR', prices: [{ label: '3 кредита Taro', amount: 1 }],
+    title: selectedPackage.title, description: selectedPackage.description, payload: order.orderId,
+    provider_token: '', currency: 'XTR', prices: [{ label: selectedPackage.title, amount: 1 }],
   })
   assert.ok(Buffer.byteLength(calls[0].payload) <= 128)
   assert.deepEqual(await getStarsOrder(db, owner, order.orderId), order)

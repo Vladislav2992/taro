@@ -1,4 +1,5 @@
 import { createError } from 'h3'
+import type { RefundApiOutcome, StarsRefundEvidence } from './telegram-stars-refunds'
 
 export interface StarsInvoiceRequest {
   title: string
@@ -56,4 +57,78 @@ export async function answerTelegramPreCheckoutQuery(botToken: string, answer: P
   if (await callTelegramPaymentMethod(botToken, 'answerPreCheckoutQuery', answer, 2_500, request) !== true) {
     throw createError({ statusCode: 502, statusMessage: 'Telegram rejected the checkout response' })
   }
+}
+
+async function callStarsApi(botToken: string, method: 'refundStarPayment' | 'getMyStarBalance' | 'getStarTransactions' | 'sendMessage',
+  body: object, request: typeof fetch) {
+  const response = await request(`https://api.telegram.org/bot${botToken}/${method}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    redirect: 'error', signal: AbortSignal.timeout(5_000),
+  })
+  const envelope = await response.json() as { ok?: boolean; result?: unknown; error_code?: number } | null
+  return { status: response.status, ok: response.ok && envelope?.ok === true, envelope }
+}
+
+export async function refundTelegramStarPayment(botToken: string, evidence: StarsRefundEvidence, request = fetch): Promise<RefundApiOutcome> {
+  const userId = Number(evidence.telegramId)
+  if (!Number.isSafeInteger(userId) || userId <= 0) return 'unknown'
+  try {
+    const { status, ok, envelope } = await callStarsApi(botToken, 'refundStarPayment',
+      { user_id: userId, telegram_payment_charge_id: evidence.chargeId }, request)
+    if (ok && envelope?.result === true) return 'confirmed'
+    if (status === 401 && envelope?.ok === false && envelope.error_code === 401) return 'rejected'
+  } catch {
+    // A timeout or malformed response cannot establish whether Telegram refunded the payment.
+  }
+  return 'unknown'
+}
+
+export interface TelegramStarAmount {
+  amount: number
+  nanostar_amount?: number
+}
+
+interface TelegramStarPartner {
+  type?: string
+  transaction_type?: string
+  user?: { id?: number }
+  invoice_payload?: string
+}
+
+export interface TelegramStarTransaction extends TelegramStarAmount {
+  id: string
+  date: number
+  source?: TelegramStarPartner
+  receiver?: TelegramStarPartner
+}
+
+async function readStarsApi(botToken: string, method: 'getMyStarBalance' | 'getStarTransactions' | 'sendMessage',
+  body: object, request: typeof fetch) {
+  try {
+    const { ok, envelope } = await callStarsApi(botToken, method, body, request)
+    if (ok) return envelope?.result
+  } catch { /* Never propagate a transport error containing the token-bearing URL. */ }
+  throw createError({ statusCode: 503, statusMessage: 'Telegram Stars API unavailable' })
+}
+
+export async function getTelegramStarBalance(token: string, request = fetch) {
+  const value = await readStarsApi(token, 'getMyStarBalance', {}, request) as TelegramStarAmount | null
+  if (!Number.isSafeInteger(value?.amount)) throw createError({ statusCode: 502, statusMessage: 'Invalid Stars balance response' })
+  return { amount: value!.amount, nanostar_amount: Number.isSafeInteger(value?.nanostar_amount) ? value!.nanostar_amount : undefined }
+}
+
+export async function getTelegramStarTransactions(token: string, offset: number, limit: number, request = fetch) {
+  const value = await readStarsApi(token, 'getStarTransactions', { offset, limit }, request) as { transactions?: TelegramStarTransaction[] } | null
+  if (!Array.isArray(value?.transactions) || value.transactions.length > limit || !value.transactions.every((item) =>
+    item && typeof item.id === 'string' && item.id.length > 0 && Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.date))) {
+    throw createError({ statusCode: 502, statusMessage: 'Invalid Stars transactions response' })
+  }
+  return value.transactions
+}
+
+export async function sendTelegramPaymentSupport(token: string, chatId: number, contact: string, request = fetch) {
+  await readStarsApi(token, 'sendMessage', {
+    chat_id: chatId,
+    text: `Если расклады не начислились, покупка ошибочная или нужен возврат, обратитесь в поддержку: ${contact}. Если знаете номер заказа Taro (orderId), приложите его и кратко опишите проблему. Пароли и коды входа не нужны.`,
+  }, request)
 }

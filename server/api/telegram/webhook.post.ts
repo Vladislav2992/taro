@@ -2,7 +2,8 @@ import { createError, defineEventHandler, getHeader, getRequestWebStream } from 
 import type { H3Event } from 'h3'
 import { useDatabase, withTelegramCheckoutDatabase } from '../../utils/database'
 import { getTelegramBotToken } from '../../utils/telegram-auth'
-import { answerTelegramPreCheckoutQuery } from '../../utils/telegram-bot-api'
+import { answerTelegramPreCheckoutQuery, sendTelegramPaymentSupport } from '../../utils/telegram-bot-api'
+import { finalizeStarsRefund } from '../../utils/telegram-stars-refunds'
 import { confirmTelegramStarsPurchase } from '../../utils/telegram-credits'
 import { approveTelegramStarsCheckout, runTelegramCheckoutWithBudget } from '../../utils/telegram-stars-checkout'
 import {
@@ -106,6 +107,19 @@ export default defineEventHandler(async (event) => {
           traceDatabaseError(cause)
           throw cause
         }
+      },
+      refund: async (payment) => {
+        stage = 'confirm_refund'
+        await finalizeStarsRefund(useDatabase(), payment)
+        trace('refund_processed')
+      },
+      support: async (chatId, addressedBot) => {
+        const config = useRuntimeConfig(event)
+        const username = String(config.telegramBotUsername || process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '')
+        if (addressedBot && addressedBot.toLowerCase() !== username.toLowerCase()) return
+        stage = 'payment_support'
+        const contact = config.telegramPaymentSupport.trim()
+        await sendTelegramPaymentSupport(botToken, chatId, contact || 'чат с владельцем Taro из описания бота')
       },
       archive: async (incident) => {
         stage = 'archive_incident'

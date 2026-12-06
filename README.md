@@ -169,6 +169,93 @@ persistence, concurrent retries and recovery from invoice or storage failures.
 Run `npm run test:telegram-stars-client` for mocked Mini App invoice callbacks,
 retry, account isolation and balance-refresh scenarios.
 
+### Stars refunds and payment support
+
+Apply `server/database/migrations/20261205_telegram_stars_refunds.sql` after the
+Stars credits and webhook incident migrations and before deploying this code.
+It adds the refund attempt and reconciliation incident tables. Only
+`stars_refund` may record a zero credit delta, for a fully used package.
+The operation retains its order-scoped idempotency key. Existing balances,
+packages and purchase history are preserved.
+
+Set these values privately in the server deployment:
+
+| Variable | Purpose |
+| --- | --- |
+| `NUXT_TELEGRAM_PAYMENT_SUPPORT` | Public-facing support contact displayed by `/paysupport` in the bot's private chat. Set it before accepting payments. |
+| `NUXT_STARS_OPERATOR_TOKEN` | Separate random base64url bearer credential, at least 32 random bytes encoded without padding. Keep it in the operator's password manager and Vercel private environment. |
+| `NUXT_STARS_OPERATOR_LABEL` | Non-sensitive audit label for the deployment's operator credential. Allowed characters are ASCII letters, digits, underscore and hyphen. |
+
+Without both operator settings the routes return `404`. With settings they
+require the separate bearer credential. Mini App credentials grant no operator
+privileges. Keep the operator credential out of command arguments and logs.
+Load it into a PowerShell header with a hidden prompt:
+
+```powershell
+$taroOperatorSecret = Read-Host 'Stars operator token' -AsSecureString
+$taroOperatorHeaders = @{
+  Authorization = 'Bearer ' + [System.Net.NetworkCredential]::new('', $taroOperatorSecret).Password
+}
+$taroOperatorBase = 'https://<verified-preview-host>/api/ops/stars'
+$taroOrderId = '<internal-order-uuid>'
+$taroRequestId = [guid]::NewGuid().ToString()
+Invoke-RestMethod -Method Post -Uri "$taroOperatorBase/refund" -Headers $taroOperatorHeaders -ContentType 'application/json' -Body (
+  @{ orderId = $taroOrderId } | ConvertTo-Json -Compress
+)
+Invoke-RestMethod -Method Post -Uri "$taroOperatorBase/reconcile" -Headers $taroOperatorHeaders -ContentType 'application/json' -Body '{"maxPages":3}'
+```
+
+Both requests above are dry runs. To execute an authorized full refund, POST
+`orderId`, `confirmation` equal to that order ID, and the generated
+`requestId` to `/refund`. Keep that UUID with the case and use it for an
+interrupted request. Clear the headers and secret from the terminal session
+after use. The operator request accepts only the internal order identifier
+and confirmation fields. The server loads the payer and charge from the order.
+
+The transaction locks the user before the order. Refunds initiated here
+require an unused paid package and no unresolved debit. The order moves to
+`refund_pending` before the Telegram call, so its credits become unavailable.
+No SQL transaction remains open across the call. A durable `reserved` attempt
+can be resumed with the same UUID. Once it is marked `dispatched`, further
+requests only report its state. A crash between dispatch and the actual send
+is indistinguishable from a lost response, so the reservation stays in place.
+
+Telegram `true`, a validated `refunded_payment`, and matching positive ledger
+evidence all use one idempotent finalizer. It removes only the unspent credits
+of that order, records `stars_refund`, and completes the attempt. An authenticated
+Bot API `401` response with its matching error envelope is handled as a refusal.
+Other errors, including timeout, broken JSON and a generic `400`, keep the
+reservation. After a confirmed rejection, use a new UUID for a separately
+authorized attempt. External refunds can revoke partially or fully used
+packages. Previously provided readings remain available.
+
+Reconciliation pages from offset zero using up to 100 records per request.
+`maxPages` is limited to 1–10, with an additional anchor recheck when the scan
+reaches an empty page. Inspect `complete`, `telegramReadFailed`, and
+`localTruncated` before interpreting missing confirmations. Overlapping
+entries or a changed anchor make coverage incomplete. Telegram does not
+provide a snapshot cursor. One charge can appear twice, once as incoming
+and once as outgoing. The bot balance is shown separately and can include
+unrelated activity. A reservation older than 15 minutes is marked stalled.
+
+For positive, unambiguous refunds, POST `{"maxPages":3,"confirmation":"apply-confirmed-refunds"}`
+to `/reconcile`. This finalizes up to 25 verified refunds and records conflicts
+for review. Repeat the report to see remaining work. It does not issue Telegram
+refunds, apply purchase repairs, or release an unresolved reservation. Do not
+treat missing history as proof a refund did not happen. If the provider cannot
+confirm the result, leave the order reserved for manual investigation.
+
+Before enabling operator credentials in Vercel, use a Preview deployment with
+a separate test bot and allowlisted database. Check `/paysupport`, dry-run a
+refund, exercise one authorized refund with a controlled order, confirm the
+Telegram and credit balances, then rerun the dry-run and inspect operator logs.
+The relevant checks are `npm run test:telegram-stars-refunds` and
+`npm run test:telegram-stars-refunds-postgres`. The latter uses the existing
+`TEST_DATABASE_URL` and `TEST_DATABASE_ALLOWLIST` guard and temporary schema.
+In Dev Playground, buy a mock package and select it under **Тестовые возвраты**.
+Spend one purchased credit before selecting **Внешний возврат остатка** to
+exercise the partially used case.
+
 ### Telegram webhook
 
 #### Diagnosing a pending Stars order on Vercel

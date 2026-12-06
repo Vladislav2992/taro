@@ -42,7 +42,7 @@ const loadingMessage = computed(() => {
 })
 
 const otherOrders = computed(() => recentOrders.value.filter((item) =>
-  item.orderId !== order.value?.orderId && ['pending', 'checkout_approved', 'paid', 'refund_pending'].includes(item.status)))
+  item.orderId !== order.value?.orderId && ['pending', 'checkout_approved', 'paid', 'refund_pending', 'refunded'].includes(item.status)))
 </script>
 
 <template>
@@ -73,8 +73,8 @@ const otherOrders = computed(() => recentOrders.value.filter((item) =>
               <div v-if="attempt" class="space-y-3">
                 <p v-if="order?.status === 'paid'" role="status">Оплата подтверждена. На покупку начислено кредитов: {{ order.credits }}.</p>
                 <p v-else-if="order?.status === 'expired'" role="status">Срок заказа истёк. Можно начать новую покупку.</p>
-                <p v-else-if="order?.status === 'refunded'" role="status">Платёж возвращён.</p>
-                <p v-else-if="order?.status === 'refund_pending'" role="status">Возврат обрабатывается.</p>
+                <p v-else-if="order?.status === 'refunded'" role="status">Stars возвращены. Неиспользованные расклады из этого пакета сняты с баланса.</p>
+                <p v-else-if="order?.status === 'refund_pending'" role="status">Возврат обрабатывается. Расклады из этого пакета временно недоступны.</p>
                 <p v-else-if="hint === 'failed' && order?.status !== 'checkout_approved'" role="status">
                   Telegram сообщил об ошибке оплаты. {{ canResume ? 'Можно попробовать снова.' : 'Проверьте состояние заказа.' }}
                 </p>
@@ -84,7 +84,7 @@ const otherOrders = computed(() => recentOrders.value.filter((item) =>
                 <p v-else-if="hint === 'cancelled'" role="status">Счёт закрыт. Можно проверить заказ или продолжить оплату.</p>
                 <p v-else-if="attempt.invoiceOpened" role="status">Счёт уже открывался. Проверьте состояние заказа.</p>
                 <p v-else-if="!phase" role="status">Покупка сохранена. Можно продолжить с тем же заказом.</p>
-                <p v-if="balancePending && !phase" class="text-sm" role="status">Оплата подтверждена, но баланс пока не удалось обновить.</p>
+                <p v-if="balancePending && !phase" class="text-sm" role="status">Баланс пока не удалось обновить.</p>
                 <div class="flex flex-wrap gap-2">
                   <button v-if="canResume" type="button" class="app-button" @click="purchase(attempt.packageId)">
                     Попробовать снова
@@ -151,9 +151,16 @@ const otherOrders = computed(() => recentOrders.value.filter((item) =>
                     <button type="button" class="app-button" :disabled="!!phase || invoiceOpen" @click="reviewOrder(item)">
                       {{ item.credits }} кредитов · {{ item.amountXtr }} Stars · {{ item.orderId.slice(-8) }}
                       {{ item.status === 'paid' ? '· оплачен' : '' }}
+                      {{ item.status === 'refunded' ? '· возвращён' : '' }}
+                      {{ item.status === 'refund_pending' ? '· возврат обрабатывается' : '' }}
                     </button>
                   </li>
                 </ul>
+              </details>
+              <details class="text-sm">
+                <summary>Поддержка платежей</summary>
+                <p class="mt-2">Отправьте <code>/paysupport</code> в чате с ботом Taro.</p>
+                <p v-if="order" class="break-all">Номер заказа {{ order.orderId }}</p>
               </details>
             </template>
           </div>

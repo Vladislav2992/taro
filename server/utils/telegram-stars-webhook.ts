@@ -77,6 +77,8 @@ interface TelegramWebhookHandlers {
   approve: (checkout: TelegramStarsCheckout) => Promise<boolean>
   answer: (id: string, approved: boolean) => Promise<void>
   confirm: (payment: NonNullablePayment) => Promise<unknown>
+  refund?: (payment: NonNullablePayment) => Promise<unknown>
+  support?: (chatId: number, addressedBot?: string) => Promise<void>
   archive: (incident: PaymentIncident) => Promise<unknown>
 }
 
@@ -104,7 +106,8 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
     const payment = asRecord(message[kind])
     const evidence = {
       orderId: safeText(payment?.invoice_payload, 128),
-      telegramId: telegramUserId(message.from),
+      telegramId: kind === 'refunded_payment' && asRecord(message.chat)?.type === 'private'
+        ? telegramUserId(message.chat) : telegramUserId(message.from),
       currency: safeText(payment?.currency, 12),
       amount: positiveInteger(payment?.total_amount),
       chargeId: safeText(payment?.telegram_payment_charge_id, 512),
@@ -117,13 +120,13 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
         throw createError({ statusCode: 503, statusMessage: 'Telegram payment evidence could not be saved' })
       }
     }
-    if (kind === 'refunded_payment') {
+    if (kind === 'refunded_payment' && !handlers.refund) {
       await archive('refund_requires_reconciliation')
       return
     }
     const { orderId, telegramId, amount, currency, chargeId } = evidence
     if (!orderId || !isTelegramStarsOrderId(orderId) || !telegramId || !amount || !currency || !chargeId) {
-      await archive('invalid_successful_payment')
+      await archive(kind === 'refunded_payment' ? 'invalid_refunded_payment' : 'invalid_successful_payment')
       return
     }
     if (currency !== 'XTR') {
@@ -131,7 +134,8 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
       return
     }
     try {
-      await handlers.confirm({ orderId, telegramId, amount, currency, chargeId })
+      const apply = kind === 'refunded_payment' ? handlers.refund! : handlers.confirm
+      await apply({ orderId, telegramId, amount, currency, chargeId })
     } catch (error) {
       if (error instanceof TelegramStarsPaymentConflictError) await archive(error.reason)
       else if (error instanceof TelegramCreditIdempotencyConflictError) await archive('journal_conflict')
@@ -163,6 +167,12 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
     }
     await handlers.answer(id, approved)
     return
+  }
+  const chat = asRecord(message?.chat)
+  const support = typeof message?.text === 'string' && message.text.trim().match(/^\/paysupport(?:@([A-Za-z0-9_]+))?$/i)
+  const chatId = positiveInteger(chat?.id)
+  if (support && chat?.type === 'private' && chatId !== null && telegramUserId(message?.from) === String(chatId)) {
+    await handlers.support?.(chatId, support[1])
   }
   handlers.observe?.('ignored')
 }

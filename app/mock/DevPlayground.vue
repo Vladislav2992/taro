@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { mockBackend, mockInvoice } from './session'
 import { mockPrefix } from './backend'
-import type { MockInvoiceStatus, MockSettings } from './backend'
+import type { MockInvoiceStatus, MockRefundOutcome, MockSettings } from './backend'
 
 const telegram = useTelegram()
 const route = useRoute()
@@ -10,6 +10,10 @@ const initial = mockBackend.snapshot()
 const settings = ref(initial.settings)
 const balance = ref(initial.balance)
 const saved = ref(false)
+const refundOrders = ref(mockBackend.refundOrders())
+const refundOrder = ref('')
+const refundOutcome = ref<MockRefundOutcome>('confirmed')
+const refundResult = ref('')
 const selectors: { key: keyof Omit<MockSettings, 'delay'>; title: string; options: [string, string][] }[] = [
   { key: 'auth', title: 'Профиль', options: [['ok', 'Авторизован'], ['none', 'Без авторизации'], ['error', 'Ошибка авторизации']] },
   { key: 'referral', title: 'Приглашения', options: [['active', 'Есть приглашённые'], ['zero', 'Нет приглашённых'], ['error', 'Ошибка загрузки']] },
@@ -25,6 +29,7 @@ function toggle() {
     settings.value = snapshot.settings
     balance.value = snapshot.balance
     saved.value = false
+    refundOrders.value = mockBackend.refundOrders()
   }
   expanded.value = !expanded.value
 }
@@ -52,6 +57,13 @@ function finish(status?: MockInvoiceStatus) {
   const result = status ?? mockBackend.confirmInvoice(invoice.url)
   if (status || mockBackend.snapshot().settings.payment !== 'lost-callback') invoice.callback(result)
 }
+
+async function simulateRefund() {
+  refundResult.value = mockBackend.simulateRefund(refundOrder.value, refundOutcome.value)
+  refundOrders.value = mockBackend.refundOrders()
+  balance.value = mockBackend.snapshot().balance
+  await telegram.refreshAccount()
+}
 </script>
 
 <template>
@@ -78,6 +90,26 @@ function finish(status?: MockInvoiceStatus) {
         <button type="button" class="app-button" @click="reset">Сбросить моки</button>
       </div>
       <p v-if="saved" role="status">Настройки сохранены.</p>
+      <fieldset v-if="refundOrders.length" class="space-y-2 border-t pt-2">
+        <legend>Тестовые возвраты</legend>
+        <select v-model="refundOrder" aria-label="Заказ для тестового возврата">
+          <option value="" disabled>Выберите заказ</option>
+          <option v-for="item in refundOrders" :key="item.orderId" :value="item.orderId">
+            {{ item.credits }} кр. · {{ item.status }} · {{ item.orderId.slice(-8) }}
+          </option>
+        </select>
+        <select v-model="refundOutcome" aria-label="Исход тестового возврата">
+          <option value="confirmed">Подтверждён</option>
+          <option value="reserved">В обработке</option>
+          <option value="rejected">Отказ с освобождением резерва</option>
+          <option value="unknown">Потерян ответ</option>
+          <option value="delayed">Позднее подтверждение</option>
+          <option value="external">Внешний возврат остатка</option>
+          <option value="duplicate">Повторное событие</option>
+        </select>
+        <button type="button" class="rounded border px-2" :disabled="!refundOrder" @click="simulateRefund">Смоделировать</button>
+        <p v-if="refundResult" role="status">{{ refundResult }}</p>
+      </fieldset>
     </form>
     <div class="flex justify-end gap-2">
       <NuxtLink v-if="route.path !== '/'" to="/" class="app-button bg-[#433a40]">К раскладам</NuxtLink>

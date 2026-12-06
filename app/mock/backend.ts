@@ -7,6 +7,7 @@ export const initialMockSettings = {
 }
 export type MockSettings = typeof initialMockSettings
 export type MockInvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending'
+export type MockRefundOutcome = 'confirmed' | 'reserved' | 'rejected' | 'unknown' | 'delayed' | 'external' | 'duplicate'
 type OrderStatus = 'pending' | 'checkout_approved' | 'paid' | 'expired' | 'refund_pending' | 'refunded'
 interface MockOrder {
   orderId: string
@@ -18,6 +19,8 @@ interface MockOrder {
   status: OrderStatus
   expiresAt: string
   settleAt?: number
+  remaining?: number
+  refundAt?: number
 }
 interface MockState {
   settings: MockSettings
@@ -54,6 +57,15 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     if (saved?.settings && Array.isArray(saved.orders) && saved.readings) state = saved
   } catch { /* Start with new fixtures if saved mock data cannot be read. */ }
   const save = () => storage.setItem(`${mockPrefix}state`, JSON.stringify(state))
+  const available = () => state.balance - state.orders.reduce((reserved, order) =>
+    reserved + (order.status === 'refund_pending' ? (order.remaining ?? 0) : 0), 0)
+  function finalizeRefund(order: MockOrder) {
+    if (order.status !== 'paid' && order.status !== 'refund_pending') return
+    state.balance -= order.remaining ?? 0
+    order.remaining = 0
+    order.status = 'refunded'
+    delete order.refundAt
+  }
   const packages = () => ['single', 'medium', 'large'].map((packageId, i) => ({
     packageId, title: ['Один расклад', 'Три расклада', 'Десять раскладов'][i],
     description: ['Для одного вопроса', 'Для нескольких перспектив', 'Для регулярной практики'][i],
@@ -64,7 +76,11 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     for (const order of state.orders) {
       if (order.status === 'checkout_approved' && order.settleAt && now() >= order.settleAt) {
         order.status = 'paid'
+        order.remaining = order.credits
         state.balance += order.credits
+        changed = true
+      } else if (order.status === 'refund_pending' && order.refundAt && now() >= order.refundAt) {
+        finalizeRefund(order)
         changed = true
       } else if (order.status === 'pending' && now() >= Date.parse(order.expiresAt)) {
         order.status = 'expired'
@@ -73,7 +89,7 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     }
     if (changed) save()
   }
-  const publicOrder = ({ requestKey: _key, settleAt: _time, ...order }: MockOrder) => ({
+  const publicOrder = ({ requestKey: _key, settleAt: _time, remaining: _remaining, refundAt: _refundAt, ...order }: MockOrder) => ({
     ...order, invoiceUrl: order.status === 'pending' ? `https://t.me/$mock-${order.orderId}` : null,
   })
   async function request(path: string, input?: { method?: string; signal?: AbortSignal; body?: Record<string, unknown> }) {
@@ -86,7 +102,7 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     if (state.settings.auth !== 'ok') fail(state.settings.auth === 'none' ? 401 : 503)
     if (path === '/api/auth/telegram') {
       if (state.settings.payment === 'balance-error' && state.orders.some(({ status }) => status === 'paid')) fail(503)
-      return { user: { id: 'dev-playground', firstName: 'Тестовый профиль' }, freeReadingsBalance: state.balance }
+      return { user: { id: 'dev-playground', firstName: 'Тестовый профиль' }, freeReadingsBalance: available() }
     }
     if (path === '/api/telegram/referral') {
       if (state.settings.referral === 'error') fail(503)
@@ -123,7 +139,7 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       if (!layout || !Array.isArray(cards) || !cards.length) fail(400)
       const id = typeof readingId === 'string' ? readingId : ''
       const saved = id && Object.hasOwn(state.readings, id) ? state.readings[id] : undefined
-      if (!saved && path !== '/api/interpretation' && state.settings.reading !== 'saved' && state.balance < 1) fail(409, 'insufficient_credit')
+      if (!saved && path !== '/api/interpretation' && state.settings.reading !== 'saved' && available() < 1) fail(409, 'insufficient_credit')
       if (!saved && state.settings.reading === 'slow') await pause(2200, input?.signal)
       input?.signal?.throwIfAborted()
       const latest = id && Object.hasOwn(state.readings, id) ? state.readings[id] : saved
@@ -132,12 +148,18 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       if (!id) fail(400)
       if (!latest && state.settings.reading === 'error') fail(502, 'refunded')
       if (!latest && state.settings.reading !== 'saved') {
-        if (state.balance < 1) fail(409, 'insufficient_credit')
+        if (available() < 1) fail(409, 'insufficient_credit')
+        const purchased = state.orders.reduce((total, order) => total + (order.remaining ?? 0), 0)
+        if (state.balance <= purchased) {
+          const oldest = state.orders.filter((order) => order.status === 'paid' && (order.remaining ?? 0) > 0)
+            .sort((left, right) => (left.settleAt ?? 0) - (right.settleAt ?? 0))[0]
+          if (oldest) oldest.remaining = oldest.remaining! - 1
+        }
         state.balance--
       }
       state.readings[id] = result
       save()
-      return { status: 'completed', interpretation: result, readingId: id, freeReadingsBalance: state.balance }
+      return { status: 'completed', interpretation: result, readingId: id, freeReadingsBalance: available() }
     }
     return fail(404)
   }
@@ -157,12 +179,36 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     save()
     return outcome === 'pending' || outcome === 'delayed' ? 'pending' : 'paid'
   }
+  function simulateRefund(orderId: string, outcome: MockRefundOutcome) {
+    settle()
+    const order = state.orders.find((item) => item.orderId === orderId)
+    if (!order) return 'Заказ недоступен'
+    if (outcome === 'external' || outcome === 'duplicate') {
+      finalizeRefund(order)
+      if (outcome === 'duplicate') finalizeRefund(order)
+    } else if (order.status === 'refund_pending' || (order.status === 'paid' && order.remaining === order.credits)) {
+      delete order.refundAt
+      if (outcome === 'confirmed') finalizeRefund(order)
+      else if (outcome === 'rejected') order.status = 'paid'
+      else {
+        order.status = 'refund_pending'
+        if (outcome === 'delayed') order.refundAt = now() + 5_000
+      }
+    } else return 'Для добровольного возврата нужен неиспользованный пакет'
+    save()
+    return outcome === 'rejected' ? 'Отказ, резерв освобождён' : `${order.status} · доступно ${available()}`
+  }
   return {
-    request, confirmInvoice,
+    request, confirmInvoice, simulateRefund,
+    refundOrders: () => {
+      settle()
+      return state.orders.filter(({ status }) => ['paid', 'refund_pending', 'refunded'].includes(status)).map(publicOrder)
+    },
     snapshot: () => ({ settings: { ...state.settings }, balance: state.balance }),
     configure: (settings: MockSettings, balance: number) => {
       state.settings = { ...settings, delay: Math.min(10_000, Math.max(0, Number(settings.delay) || 0)) }
-      state.balance = Number.isSafeInteger(balance) && balance >= 0 ? balance : state.balance
+      const purchased = state.orders.reduce((total, order) => total + (order.remaining ?? 0), 0)
+      state.balance = Number.isSafeInteger(balance) && balance >= purchased ? balance : state.balance
       save()
     },
     reset: () => { state = fresh(); save() },

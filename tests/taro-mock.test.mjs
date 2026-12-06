@@ -86,3 +86,27 @@ test('a balance refresh error preserves the paid order and its credits', async (
   backend.configure(settings, backend.snapshot().balance)
   assert.equal((await backend.request(auth)).freeReadingsBalance, 1)
 })
+
+test('mock refunds reserve credits, release after rejection and consume only the remaining package credits', async () => {
+  const { backend, advance } = fixture()
+  const order = await backend.request(orders, {
+    method: 'POST', body: { packageId: 'medium', requestKey: 'refund-demo' },
+  })
+  backend.confirmInvoice(order.invoiceUrl)
+  advance(10)
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 4)
+  backend.simulateRefund(order.orderId, 'unknown')
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 1)
+  backend.simulateRefund(order.orderId, 'rejected')
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 4)
+  const [layout] = await backend.request('/layout?id=mock-focus')
+  for (const readingId of ['bonus', 'purchased']) {
+    await backend.request(reading, { method: 'POST', body: { layout, readingId, cards: [{ name: 'Шут' }] } })
+  }
+  assert.match(backend.simulateRefund(order.orderId, 'confirmed'), /неиспользованный/)
+  backend.simulateRefund(order.orderId, 'duplicate')
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 0)
+  assert.equal((await backend.request(`${orders}/${order.orderId}`)).status, 'refunded')
+  backend.simulateRefund(order.orderId, 'duplicate')
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 0)
+})

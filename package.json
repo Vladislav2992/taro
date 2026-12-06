@@ -6,6 +6,8 @@
     "build": "nuxt build",
     "test:telegram-referrals": "node --experimental-strip-types --test tests/telegram-referrals.test.mjs",
     "test:telegram-stars": "node --test tests/telegram-stars.test.mjs",
+    "test:telegram-stars-refunds": "node --test tests/telegram-stars-refunds.test.mjs",
+    "test:telegram-stars-refunds-postgres": "node --experimental-strip-types --test tests/telegram-stars-refunds-postgres.test.mjs",
     "test:telegram-webhook": "node --test tests/telegram-webhook.test.mjs",
     "test:telegram-webhook-postgres": "node --experimental-strip-types --test tests/telegram-webhook-postgres.test.mjs",
     "test:telegram-checkout-latency": "node --experimental-strip-types --test tests/telegram-checkout-latency.test.mjs",

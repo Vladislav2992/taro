@@ -98,7 +98,14 @@ export function useTelegramStars() {
   let invoiceCallback: symbol | undefined
   let invoiceTimer: ReturnType<typeof setTimeout> | undefined
   let checkAfterCallback = false
-  const seenPaid = new Set<string>()
+  const seenFinancialStatus = new Map<string, StarsOrder['status']>()
+
+  function hasNewFinancialStatus(value: StarsOrder) {
+    if (!['paid', 'refund_pending', 'refunded'].includes(value.status)
+      || seenFinancialStatus.get(value.orderId) === value.status) return false
+    seenFinancialStatus.set(value.orderId, value.status)
+    return true
+  }
 
   const owner = computed(() => telegram.isTelegram.value && telegram.initData.value ? telegram.user.value?.id : undefined)
   const canStart = computed(() => Boolean(owner.value && restored.value && !phase.value && !invoiceOpen.value
@@ -183,8 +190,7 @@ export function useTelegramStars() {
     order.value = value
     recentOrders.value = [value, ...recentOrders.value.filter((item) => item.orderId !== value.orderId)]
     trace('server_status', { orderId: value.orderId, status: value.status })
-    if (value.status === 'paid' && !seenPaid.has(value.orderId)) {
-      seenPaid.add(value.orderId)
+    if (hasNewFinancialStatus(value)) {
       delayed.value = false
       balancePending.value = true
       await refreshBalance(signal)
@@ -216,8 +222,8 @@ export function useTelegramStars() {
           if (!current) save({ packageId: value.packageId, orderId: value.orderId, invoiceOpened: true }, userId)
           await acceptOrder(value, signal)
         }
-        if (recent.some((item) => item.status === 'paid' && !seenPaid.has(item.orderId))) {
-          for (const item of recent) if (item.status === 'paid') seenPaid.add(item.orderId)
+        const updated = recent.filter((item) => item.orderId !== value?.orderId).filter(hasNewFinancialStatus)
+        if (updated.length) {
           balancePending.value = true
           await refreshBalance(signal)
         }
@@ -364,7 +370,7 @@ export function useTelegramStars() {
   watch([owner, telegram.initData], ([userId]) => {
     stop()
     clearInvoice()
-    seenPaid.clear()
+    seenFinancialStatus.clear()
     recentOrders.value = []
     choosingPackage.value = false
     separatePurchase.value = false

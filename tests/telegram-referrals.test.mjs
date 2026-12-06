@@ -33,6 +33,7 @@ import {
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL
 const webhookOnly = process.env.TARO_TEST_WEBHOOK_ONLY === '1'
+const refundsOnly = process.env.TARO_TEST_REFUNDS_ONLY === '1'
 const checkoutLatencyOnly = webhookOnly && process.env.TARO_TEST_CHECKOUT_LATENCY === '1'
 
 function databaseIdentity(connectionString) {
@@ -59,7 +60,7 @@ function parseDatabaseAllowlist(value) {
   return new Set(identities)
 }
 
-test(checkoutLatencyOnly ? 'Telegram checkout latency on an isolated test schema'
+test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : checkoutLatencyOnly ? 'Telegram checkout latency on an isolated test schema'
   : 'Telegram credits, referrals and Stars purchases are atomic and idempotent in PostgreSQL', async (t) => {
   if (!testDatabaseUrl) {
     throw new Error('TEST_DATABASE_URL must be provided explicitly; the test does not load .env.')
@@ -108,13 +109,20 @@ test(checkoutLatencyOnly ? 'Telegram checkout latency on an isolated test schema
   })
 
   try {
-    if (webhookOnly) {
+    if (webhookOnly || refundsOnly) {
       for (const path of ['telegram-users.sql', 'migrations/20261009_telegram_referrals_credits.sql',
         'migrations/20261202_telegram_stars_credits.sql']) {
         const sql = await readFile(new URL(`../server/database/${path}`, import.meta.url), 'utf8')
         await db.begin((tx) => tx.unsafe(sql.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple())
       }
-      if (checkoutLatencyOnly) {
+      if (refundsOnly) {
+        const migration = await readFile(new URL('../server/database/migrations/20261205_telegram_stars_refunds.sql', import.meta.url), 'utf8')
+        const apply = () => db.begin((tx) => tx.unsafe(migration.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple())
+        await apply()
+        await apply()
+        const { testStarsRefundPersistence } = await import('./telegram-stars-refunds.scenarios.mjs')
+        await testStarsRefundPersistence(db, t)
+      } else if (checkoutLatencyOnly) {
         const { measureTelegramCheckoutLatency } = await import('./telegram-checkout-latency.scenarios.mjs')
         await measureTelegramCheckoutLatency(db, testDatabaseUrl, schema, t, () => Promise.all([pool.close(), admin.close()]))
       } else {
@@ -610,7 +618,7 @@ async function testConcurrentCredits(db) {
   await assertWallet(db, rival, { total: winner === 1 ? 2 : 0, purchased: winner === 1 ? 2 : 0, reserved: 0 })
 }
 
-test('Telegram client preserves attempt ID through bounded recovery and refresh failure', { skip: webhookOnly }, async () => {
+test('Telegram client preserves attempt ID through bounded recovery and refresh failure', { skip: webhookOnly || refundsOnly }, async () => {
   const values = new Map()
   const storage = {
     getItem: (key) => values.get(key) ?? null,
