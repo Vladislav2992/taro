@@ -4,21 +4,23 @@ import { onMounted, ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { shuffleCards } from '~/composables/shuffleCards'
 import type { ICard, IFanCard } from '~~/shared/types'
+import { findLayout } from '~~/shared/data/layout-catalog'
+definePageMeta({ key: (route) => route.path })
+
 const route = useRoute()
 const router = useRouter()
 const spreadId = route.params.id
 const telegram = useTelegram()
 const starsModal = useTelegramStarsModal()
 
-const layoutStore = useCardsLayout()
-const { fetchLayouts } = layoutStore
-const { isLoading: layoutLoading } = storeToRefs(layoutStore)
-const layoutUnavailable = ref(false)
+const currentSpread = findLayout(spreadId) ?? null
 const devReadingEnabled = useState<boolean>('dev-reading-enabled')
 const miniAppUrl = useState<string>('telegram-mini-app-url')
 const { cards } = storeToRefs(useCardsStore())
-const { setSelectedCard, setCurrentSpread, resetSelectedCards  } = useCurrentSpreadStore()
-const { selectedCardsList: selectedCards, currentSpread } = storeToRefs(useCurrentSpreadStore())
+const { setSelectedCard, resetSelectedCards } = useCurrentSpreadStore()
+const { selectedCardsList } = storeToRefs(useCurrentSpreadStore())
+const draftReady = ref(false)
+const selectedCards = computed(() => draftReady.value ? selectedCardsList.value : [])
 
 const { showCardDescription, closeCardDescription } = useCardDatailsModalStore()
 const { cardDetails, selectedCardPosition } = storeToRefs(useCardDatailsModalStore())
@@ -41,18 +43,18 @@ function closeRules() {
 }
 
 const selectedCardPositionValue = computed((): string => {
-  if (typeof selectedCardPosition.value !== 'number' || !currentSpread.value) return ''
+  if (typeof selectedCardPosition.value !== 'number' || !currentSpread) return ''
 
-  return currentSpread.value?.positions?.[selectedCardPosition.value]?.label ?? ''  
+  return currentSpread.positions[selectedCardPosition.value]?.label ?? ''
 })
 
 const isComplete = computed((): boolean => {
-  if (!currentSpread.value) return false
-  return selectedCards.value.length >= currentSpread.value.cardsCount
+  if (!currentSpread) return false
+  return selectedCards.value.length >= currentSpread.cardsCount
 })
 
 const addToPlayground = (card: ICard) => {
-  if (selectedCards.value.some((c) => c.id === card.id) || !currentSpread.value)
+  if (selectedCards.value.some((c) => c.id === card.id) || !currentSpread)
     return
 
   const index = cardsFan.value.findIndex((c) => c.id === card.id)
@@ -68,7 +70,7 @@ const requestReading = async () => {
   isSubmitting.value = true
   try {
     await telegram.waitForInitialization()
-    taroStorage().setItem('spread', JSON.stringify(currentSpread.value))
+    taroStorage().setItem('spread', JSON.stringify(currentSpread))
     taroStorage().setItem('cards', JSON.stringify(selectedCards.value))
 
     if (telegram.isTelegram.value) {
@@ -100,6 +102,8 @@ const requestReading = async () => {
 }
 
 onMounted(async () => {
+  if (!currentSpread) return
+
   if (taroStorage().getItem('telegramResumeSpread')) await telegram.waitForInitialization()
   let savedSpreadId: string | undefined
   try {
@@ -128,23 +132,17 @@ onMounted(async () => {
     }
   }
 
-  setCurrentSpread(null)
-  const [layout] = await fetchLayouts(`id=${spreadId}`)
-  if (!layout) {
-    layoutUnavailable.value = true
-    return
-  }
-  setCurrentSpread(layout)
+  draftReady.value = true
   const selectedIds = new Set(selectedCards.value.map((card) => card.id))
   const remainingCards = cards.value.filter((card) => !selectedIds.has(card.id))
-  cardsFan.value = selectedCards.value.length >= (currentSpread.value?.cardsCount ?? 0)
+  cardsFan.value = selectedCards.value.length >= currentSpread.cardsCount
     ? []
-    : shuffleCards(remainingCards).slice(0, 15)
+    : shuffleCards(remainingCards).slice(0, Math.max(15, currentSpread.cardsCount - selectedCards.value.length))
 })
 
 useSeoMeta({
-  title: currentSpread.value?.name,
-  description: currentSpread.value?.description,
+  title: currentSpread?.name,
+  description: currentSpread?.description,
 })
 </script>
 
@@ -177,9 +175,8 @@ useSeoMeta({
       @card-click="showCardDescription" />
     <span v-if="currentSpread?.cardsCount" class="text-sm opacity-70">{{ selectedCards.length }}/{{ currentSpread?.cardsCount || 0 }}</span>
 
-    <AppPreloader v-if="layoutLoading" message="Загружаем расклад" />
-    <p v-else-if="layoutUnavailable" role="alert">Не удалось загрузить расклад.</p>
-    <AppPreloader
+    <p v-if="!currentSpread" role="alert">Расклад не найден.</p>
+    <UiAppPreloader
       v-else-if="isComplete && (!telegram.initialized.value || telegram.accountLoading.value)"
       message="Подключаемся к Telegram"
     />

@@ -54,6 +54,24 @@ pages run with a local mock API and invoice dialog. Telegram, a tunnel, Neon,
 and AI credentials are unnecessary. `NUXT_ENABLE_DEV_READING` controls the
 regular development endpoint independently.
 
+### Spread catalog
+
+[`shared/data/layouts.json`](shared/data/layouts.json) is the source of truth for
+the spread list, the spread page, and both interpretation endpoints. Nuxt and
+Nitro include it through [a static import](shared/data/layout-catalog.ts), so
+development, production, and Dev Playground use the same entries without an
+external catalog request. Keep the IDs stable for saved readings. Position
+indices are one-based and follow the JSON array order. Coordinates are percentages
+and rotation is in degrees.
+
+The interpretation request still accepts the existing `layout` and `cards`
+objects. The server resolves their IDs against the local catalog and deck,
+checks the selection count and card uniqueness, and uses the local names and
+position labels in the prompt. Previously completed Telegram readings can still
+be recovered by reading ID. Run `npm run test:layouts` after editing the catalog.
+
+### Dev Playground scenarios
+
 Open **Dev Playground** to change authorization, balance, referrals, prices,
 invoice outcomes, interpretation length or failure, and API latency. Start with
 one credit, generate a reading, open a new spread, and replenish the empty
@@ -66,6 +84,8 @@ recovery. The reset button clears only mock data stored under `taro:mock:`.
 `app/mock/backend.ts` serves the existing request paths using `fixtures.ts`,
 while `session.ts` binds the mock state to browser storage. Add scenarios to
 the backend and Playground and exercise them with `npm run test:mock`.
+The simulated network failure affects mock API calls. The local catalog remains
+available.
 The pages coordinate the flow through `useTelegram`, `useTelegramStars`, and
 `useInterpretation`. `TelegramCreditBalance` renders the balance in the referral
 panel and on the result page. The invoice dialog uses the existing payment
@@ -83,11 +103,10 @@ Configure these variables locally or in the relevant server environment. Values 
 TELEGRAM_BOT_TOKEN=your_bot_token
 TELEGRAM_BOT_USERNAME=your_bot_username
 DATABASE_URL=postgresql://user:password@host:5432/database?sslmode=require
-VITE_API_BASE_URL=https://your-cards-and-layouts-api.example
 DEEPSEEK_API_KEY=your_interpretation_provider_key
 ```
 
-`TELEGRAM_BOT_TOKEN` and `DATABASE_URL` are server-only. `TELEGRAM_BOT_USERNAME` is used to construct Main Mini App referral links. `VITE_API_BASE_URL` is used by the existing cards/layouts client. The database connection must support PostgreSQL transactions and row/advisory locks; use the provider's pooled URL where required by the runtime.
+`TELEGRAM_BOT_TOKEN` and `DATABASE_URL` are server-only. `TELEGRAM_BOT_USERNAME` is used to construct Main Mini App referral links. The database connection must support PostgreSQL transactions and row/advisory locks; use the provider's pooled URL where required by the runtime.
 
 ### Database and behavior
 
@@ -503,13 +522,13 @@ Use the Nuxt framework preset with the Node.js runtime. Local checks use Node
 22. Select the same major version in Preview. See the [supported Vercel Node.js
 versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
 Configure Preview variables for a dedicated bot and Neon branch.
-`VITE_API_BASE_URL` is public and embedded at build time. The other variables
-below are read by the server, with the bot username also used in public links.
+The variables below are read by the server, with the bot username also used in
+public links. The spread catalog requires no environment variables.
 
 | Scope | Variables |
 | --- | --- |
 | Required for Telegram Stars | `NUXT_DATABASE_URL`, `NUXT_TELEGRAM_BOT_TOKEN`, `NUXT_TELEGRAM_BOT_USERNAME`, `NUXT_TELEGRAM_WEBHOOK_SECRET`, `NUXT_STARS_PRICE_SINGLE`, `NUXT_STARS_PRICE_MEDIUM`, `NUXT_STARS_PRICE_LARGE` |
-| Required for layouts and interpretation | `VITE_API_BASE_URL`, `DEEPSEEK_API_KEY` (alternatively `API_KEY`, which takes precedence) |
+| Required for interpretation | `DEEPSEEK_API_KEY` (alternatively `API_KEY`, which takes precedence) |
 | Optional | `NUXT_STARS_ORDER_TTL_MINUTES` (defaults to 30) |
 | Local development only | `NUXT_ENABLE_DEV_READING`, `TARO_DEV_MOCK` (set by the mock launcher) |
 | Integration tests only | `TEST_DATABASE_URL`, `TEST_DATABASE_ALLOWLIST`, optional `TARO_TEST_CHECKOUT_LATENCY`, `TARO_CHECKOUT_LATENCY_REPEATS`, `TARO_TEST_WEBHOOK_ONLY`, `TARO_TEST_WEBHOOK_SCENARIO` |

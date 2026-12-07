@@ -1,13 +1,5 @@
 import type { ICard, ICardLayout } from '../../shared/types'
 
-export const layouts: ICardLayout[] = [
-  { id: 'mock-focus', name: 'Фокус дня', description: 'Одна карта для размышления о том, чему сегодня стоит уделить внимание.', cardsCount: 1, positions: [{ label: 'Фокус', x: 50, y: 50 }] },
-  { id: 'mock-perspective', name: 'Три перспективы', description: 'Три карты помогают отделить прошлый опыт, текущую ситуацию и ближайший шаг.', cardsCount: 3,
-    positions: ['Опыт', 'Настоящее', 'Следующий шаг'].map((label, index) => ({ label, x: 25 + 25 * index, y: 50 })) },
-  { id: 'mock-choice', name: 'Карта решения', description: 'Пять карт для анализа сложного выбора и его ограничений.', cardsCount: 5,
-    positions: [{ label: 'Суть', x: 50, y: 50 }, { label: 'Ресурс', x: 23, y: 30 }, { label: 'Ограничение', x: 77, y: 30 }, { label: 'Вариант', x: 23, y: 74 }, { label: 'Первый шаг', x: 77, y: 74 }] },
-]
-
 export function interpretation(layout: ICardLayout, cards: ICard[], length: string) {
   const short = `## ${layout.name}\n\n**${cards[0]?.name ?? 'Выбранная карта'}** предлагает заметить, где привычка подменяет осознанный выбор. Какой маленький шаг в ваших силах уже сегодня?`
   if (length === 'short' || (cards.length === 1 && length !== 'long')) return short

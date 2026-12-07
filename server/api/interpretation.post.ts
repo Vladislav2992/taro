@@ -1,6 +1,7 @@
 import type { ICard, ICardLayout } from '~~/shared/types'
 import { generateDeepSeekInterpretation } from '~~/server/utils/deepseek'
 import { isDevReadingEnabled } from '~~/server/utils/dev-reading'
+import { resolveReadingSelection } from '../utils/reading-catalog'
 
 export default defineEventHandler(async (event) => {
   if (!isDevReadingEnabled(useRuntimeConfig(event).enableDevReading)) {
@@ -16,14 +17,18 @@ export default defineEventHandler(async (event) => {
   if (!Array.isArray(body?.cards) || !body.cards.length || !body.layout) {
     throw createError({ statusCode: 400, statusMessage: 'A spread and selected cards are required' })
   }
+  const selection = resolveReadingSelection(body.layout.id, body.cards)
+  if (!selection) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid spread or card selection' })
+  }
 
   try {
     const interpretation = await generateDeepSeekInterpretation(
-      body.cards,
-      body.layout,
+      selection.cards,
+      selection.layout,
       body.question
     )
-   return interpretation
+    return interpretation
   }
   catch {
     throw createError({

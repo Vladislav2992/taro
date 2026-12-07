@@ -2,6 +2,7 @@ import type { ICard, ICardLayout } from '~~/shared/types'
 import { generateDeepSeekInterpretation } from '../../utils/deepseek'
 import { useDatabase } from '../../utils/database'
 import { requireTelegramUser } from '../../utils/telegram-auth'
+import { resolveReadingSelection } from '../../utils/reading-catalog'
 import {
   applyTelegramCredit,
   completeTelegramReadingInTransaction,
@@ -60,6 +61,11 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const selection = resolveReadingSelection(body.layout.id, body.cards)
+  if (!selection) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid spread or card selection' })
+  }
+
   try {
     await applyTelegramCredit(sql, user.id, -1, 'free_credit_spend', `spend:${user.id}:${readingId}`, readingId)
   } catch (error) {
@@ -105,8 +111,8 @@ export default defineEventHandler(async (event) => {
       const generationStartedAt = performance.now()
       try {
         interpretation = await generateDeepSeekInterpretation(
-          body.cards!,
-          body.layout!,
+          selection.cards,
+          selection.layout,
           typeof body.question === 'string' ? body.question : 'Что означает этот расклад?',
           { timeoutMs: TELEGRAM_READING_GENERATION_TIMEOUT_MS, signal: lockSignal },
         )

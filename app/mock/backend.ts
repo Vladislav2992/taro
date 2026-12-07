@@ -1,5 +1,6 @@
-import type { ICard, ICardLayout } from '../../shared/types'
-import { interpretation, layouts } from './fixtures'
+import type { ICard } from '../../shared/types'
+import { findLayout } from '../../shared/data/layout-catalog'
+import { interpretation } from './fixtures'
 
 export const mockPrefix = 'taro:mock:'
 export const initialMockSettings = {
@@ -96,8 +97,6 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     await pause(state.settings.delay, input?.signal)
     input?.signal?.throwIfAborted()
     if (state.settings.network === 'error') fail(503)
-    const url = new URL(path, 'http://mock.invalid')
-    if (url.pathname === '/layout') return layouts.filter(({ id }) => !url.searchParams.has('id') || url.searchParams.get('id') === id)
     settle()
     if (state.settings.auth !== 'ok') fail(state.settings.auth === 'none' ? 401 : 503)
     if (path === '/api/auth/telegram') {
@@ -139,11 +138,17 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       if (!layout || !Array.isArray(cards) || !cards.length) fail(400)
       const id = typeof readingId === 'string' ? readingId : ''
       const saved = id && Object.hasOwn(state.readings, id) ? state.readings[id] : undefined
-      if (!saved && path !== '/api/interpretation' && state.settings.reading !== 'saved' && available() < 1) fail(409, 'insufficient_credit')
-      if (!saved && state.settings.reading === 'slow') await pause(2200, input?.signal)
+      if (saved) {
+        if (path === '/api/interpretation') return saved
+        return { status: 'completed', interpretation: saved, readingId: id, freeReadingsBalance: available() }
+      }
+      const catalogLayout = typeof layout === 'object' && 'id' in layout ? findLayout(layout.id) : undefined
+      if (!catalogLayout || cards.length !== catalogLayout.cardsCount) fail(400)
+      if (path !== '/api/interpretation' && state.settings.reading !== 'saved' && available() < 1) fail(409, 'insufficient_credit')
+      if (state.settings.reading === 'slow') await pause(2200, input?.signal)
       input?.signal?.throwIfAborted()
-      const latest = id && Object.hasOwn(state.readings, id) ? state.readings[id] : saved
-      const result = latest ?? interpretation(layout as ICardLayout, cards as ICard[], state.settings.reading)
+      const latest = id && Object.hasOwn(state.readings, id) ? state.readings[id] : undefined
+      const result = latest ?? interpretation(catalogLayout, cards as ICard[], state.settings.reading)
       if (path === '/api/interpretation') return result
       if (!id) fail(400)
       if (!latest && state.settings.reading === 'error') fail(502, 'refunded')

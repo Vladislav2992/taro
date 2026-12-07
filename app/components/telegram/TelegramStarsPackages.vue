@@ -61,8 +61,8 @@ const otherOrders = computed(() => recentOrders.value.filter((item) =>
             <p v-if="owner && telegram.balance.value !== null" class="text-center text-sm opacity-80">
               Доступно раскладов: <strong>{{ telegram.balance.value }}</strong>
             </p>
-            <AppPreloader v-if="loadingMessage" :message="loadingMessage" />
-            <AppPreloader v-else-if="telegram.accountLoading.value" message="Подключаемся к Telegram" />
+            <UiAppPreloader v-if="loadingMessage" :message="loadingMessage" />
+            <UiAppPreloader v-else-if="telegram.accountLoading.value" message="Подключаемся к Telegram" />
             <div v-else-if="!owner" class="space-y-2 text-center">
               <p role="alert">Не удалось подтвердить аккаунт Telegram.</p>
               <button type="button" class="app-button" @click="telegram.refreshAccount">Повторить вход</button>

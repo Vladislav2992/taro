@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ message: string }>()
+defineProps<{ message?: string }>()
 
 const angles = [-135, -90, -45, 0, 45, 90, 135, 180]
 const star = 'M13 12.09C13.409 15.906 15.001 18.499 20.41 19.5C16.594 19.909 13.409 23.094 13 26.91C12.591 23.094 9.406 19.909 5.59 19.5C9.406 19.091 12.591 15.906 13 12.09Z'

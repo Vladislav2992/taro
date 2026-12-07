@@ -49,9 +49,6 @@ export default defineNuxtConfig({
     },
     plugins: [
       tailwindcss(),      
-    ],
-    server: {
-      allowedHosts: ['existing-explicitly-treaty-sticky.trycloudflare.com'],
-    }
+    ]
   },
 })

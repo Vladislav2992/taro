@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { taroFetch, taroStorage } from '../utils/taro-client'
 import type { ICard, ICardLayout } from '~~/shared/types'
+import { findLayout } from '~~/shared/data/layout-catalog'
 import {
   getConfirmedTelegramReadingState,
   getOrCreateTelegramReadingId,
@@ -146,10 +147,8 @@ onMounted(async () => {
   const cards = taroStorage()?.getItem('cards')
   const readingMode = taroStorage()?.getItem('readingMode')
 
-  if (spread) {
-    const savedSpread = safeJsonParse<ICardLayout | null>(spread, null)
-    if (savedSpread) setCurrentSpread(savedSpread)
-  }
+  const savedSpread = safeJsonParse<ICardLayout | null>(spread, null)
+  setCurrentSpread(findLayout(savedSpread?.id) ?? savedSpread)
   if (cards && typeof cards === 'string') {
     safeJsonParse<ICard[]>(cards, []).forEach((card: ICard) => setSelectedCard(card))
   }

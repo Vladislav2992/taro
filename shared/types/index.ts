@@ -17,7 +17,7 @@ export interface ICardPosition {
   label: string
   x?: number,
   y?: number,
-  rotation?: string
+  rotation?: number | string
 }
 
 export interface ICardLayout {

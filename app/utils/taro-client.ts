@@ -14,9 +14,9 @@ export function installTaroMock(request: MockRequest) {
   if (import.meta.dev) mock = request
 }
 
-export async function taroFetch<T>(path: string, options?: TaroRequest, realPath = path): Promise<T> {
+export async function taroFetch<T>(path: string, options?: TaroRequest): Promise<T> {
   if (import.meta.dev && mock) return await mock(path, options) as T
-  return await $fetch<T>(realPath, options) as T
+  return await $fetch<T>(path, options) as T
 }
 
 export function taroStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {

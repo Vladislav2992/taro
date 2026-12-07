@@ -4,6 +4,9 @@ import { createJiti } from 'jiti'
 
 const jiti = createJiti(import.meta.url, { fsCache: false })
 const { createMockBackend, initialMockSettings } = await jiti.import('../app/mock/backend.ts')
+const { findLayout } = await jiti.import('../shared/data/layout-catalog.ts')
+const layout = findLayout('three_cards')
+const cards = [{ id: 0, name: 'Шут' }, { id: 1, name: 'Маг' }, { id: 2, name: 'Верховная Жрица' }]
 const auth = '/api/auth/telegram'
 const orders = '/api/telegram/stars/orders'
 const reading = '/api/telegram/free-reading'
@@ -21,13 +24,16 @@ function fixture() {
 
 test('mock reading spends once and survives reopening', async () => {
   const { backend, storage } = fixture()
-  const [layout] = await backend.request('/layout?id=mock-focus')
-  const input = { method: 'POST', body: { layout, readingId: 'fixture-reading', cards: [{ name: 'Шут' }] } }
+  const input = { method: 'POST', body: { layout: { id: layout.id, name: 'Подмена' }, readingId: 'fixture-reading', cards } }
+  await assert.rejects(backend.request(reading, { ...input, body: { ...input.body, layout: { id: 'missing' } } }), { statusCode: 400 })
   const first = await backend.request(reading, input)
   assert.equal(first.freeReadingsBalance, 0)
   assert.match(first.interpretation, /Шут/)
+  assert.match(first.interpretation, /Три карты/)
+  assert.match(first.interpretation, /Прошлое/)
   const reopened = createMockBackend(storage)
   assert.deepEqual(await reopened.request(reading, input), first)
+  assert.deepEqual(await reopened.request(reading, { ...input, body: { ...input.body, layout: { id: 'legacy-layout' } } }), first)
   await assert.rejects(backend.request(reading, { ...input, body: { ...input.body, readingId: 'other' } }), { statusCode: 409 })
   assert.equal(storage.getItem('spread'), 'real-draft')
 })
@@ -70,7 +76,8 @@ test('mock auth, referral and network failures are independently configurable', 
   backend.configure({ ...settings, auth: 'none' }, 1)
   await assert.rejects(backend.request(auth), { statusCode: 401 })
   backend.configure({ ...settings, network: 'error' }, 1)
-  await assert.rejects(backend.request('/layout'), { statusCode: 503 })
+  await assert.rejects(backend.request(auth), { statusCode: 503 })
+  assert.equal(findLayout('three_cards'), layout)
 })
 
 test('a balance refresh error preserves the paid order and its credits', async () => {
@@ -99,9 +106,8 @@ test('mock refunds reserve credits, release after rejection and consume only the
   assert.equal((await backend.request(auth)).freeReadingsBalance, 1)
   backend.simulateRefund(order.orderId, 'rejected')
   assert.equal((await backend.request(auth)).freeReadingsBalance, 4)
-  const [layout] = await backend.request('/layout?id=mock-focus')
   for (const readingId of ['bonus', 'purchased']) {
-    await backend.request(reading, { method: 'POST', body: { layout, readingId, cards: [{ name: 'Шут' }] } })
+    await backend.request(reading, { method: 'POST', body: { layout, readingId, cards } })
   }
   assert.match(backend.simulateRefund(order.orderId, 'confirmed'), /неиспользованный/)
   backend.simulateRefund(order.orderId, 'duplicate')

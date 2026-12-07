@@ -1,28 +1,16 @@
 <script setup lang="ts">
-import { useCardsLayout } from '~/stores/cardsLayouts'
-import { storeToRefs } from 'pinia'
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import type { ICardLayout } from '~~/shared/types'
+import { layouts } from '~~/shared/data/layout-catalog'
 
-const layoutStore = useCardsLayout()
-const { layouts, isLoading } = storeToRefs(layoutStore)
-const { fetchLayouts } = layoutStore
 const currentSpread = ref<ICardLayout | null>(null)
 const focusedSpread = ref<string | null>(null)
-const initialLoadFinished = ref(false)
 
 const choiseSpread = (spread: ICardLayout) => {
   currentSpread.value = spread
   focusedSpread.value = spread.id
 }
 
-onMounted(async () => {
-  try {
-    await fetchLayouts()
-  } finally {
-    initialLoadFinished.value = true
-  }
-})
 </script>
 
 <template>
@@ -39,10 +27,8 @@ onMounted(async () => {
       Выберите расклад, чтобы начать путешествие к самопознанию.
     </p>
     <div class="flex flex-wrap justify-center gap-2 mb-5">
-      <p v-if="initialLoadFinished && !isLoading && !layouts.length" class="text-center" role="alert">Расклады недоступны. Попробуйте обновить страницу.</p>
       <button
         v-for="layout in layouts"
-        v-else
         :key="layout.id"
         type="button"
         :aria-pressed="layout.id === focusedSpread"
@@ -58,7 +44,7 @@ onMounted(async () => {
         {{ currentSpread.description }}
       </div>
       <NuxtLink 
-        :to="`spreads/${currentSpread.id}`"
+        :to="`/spreads/${currentSpread.id}`"
         class="flex items-center justify-center gap-2 opacity-50 hover:opacity-100 transition-opacity"
         >
         Начать <UiIconArrow />

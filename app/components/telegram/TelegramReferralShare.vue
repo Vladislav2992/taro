@@ -98,7 +98,7 @@ const shareReferralLink = async () => {
       Получите бесплатный расклад после первого успешного расклада друга.
     </p>
 
-    <AppPreloader
+    <UiAppPreloader
       v-if="telegram.referralLoading.value && !telegram.referralData.value"
       class="mt-3"
       message="Загружаем данные приглашений"

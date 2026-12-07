@@ -15,6 +15,7 @@
     "dev": "nuxt dev",
     "dev:mock": "node scripts/dev-mock.mjs",
     "test:mock": "node --test tests/taro-mock.test.mjs",
+    "test:layouts": "node --test tests/layout-catalog.test.mjs",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
