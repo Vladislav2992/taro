@@ -28,6 +28,17 @@ interface MockState {
   balance: number
   orders: MockOrder[]
   readings: Record<string, string>
+  attempts: Record<string, MockReading>
+}
+
+interface MockReading {
+  lease: number
+  readyAt: number | null
+  result: string
+  mode: string
+  orderId?: string
+  failed?: 'generation_failed' | 'lease_expired'
+  skipped?: boolean
 }
 
 function fail(statusCode: number, readingState?: string): never {
@@ -51,11 +62,11 @@ function pause(ms: number, signal?: AbortSignal) {
 }
 
 export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>, now = Date.now) {
-  const fresh = (): MockState => ({ settings: { ...initialMockSettings }, balance: 1, orders: [], readings: {} })
+  const fresh = (): MockState => ({ settings: { ...initialMockSettings }, balance: 1, orders: [], readings: {}, attempts: {} })
   let state = fresh()
   try {
     const saved = JSON.parse(storage.getItem(`${mockPrefix}state`) ?? 'null') as MockState | null
-    if (saved?.settings && Array.isArray(saved.orders) && saved.readings) state = saved
+    if (saved?.settings && Array.isArray(saved.orders) && saved.readings) state = { ...saved, attempts: saved.attempts ?? {} }
   } catch { /* Start with new fixtures if saved mock data cannot be read. */ }
   const save = () => storage.setItem(`${mockPrefix}state`, JSON.stringify(state))
   const available = () => state.balance - state.orders.reduce((reserved, order) =>
@@ -93,6 +104,56 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
   const publicOrder = ({ requestKey: _key, settleAt: _time, remaining: _remaining, refundAt: _refundAt, ...order }: MockOrder) => ({
     ...order, invoiceUrl: order.status === 'pending' ? `https://t.me/$mock-${order.orderId}` : null,
   })
+  function closeReading(attempt: MockReading, reason: NonNullable<MockReading['failed']>) {
+    if (attempt.failed) return
+    const order = state.orders.find(({ orderId }) => orderId === attempt.orderId)
+    if (reason === 'generation_failed' && order) {
+      if (attempt.mode === 'refund-reserved' && order.status === 'paid') order.status = 'refund_pending'
+      if (attempt.mode === 'refund-completed') finalizeRefund(order)
+    }
+    attempt.failed = reason
+    if (order?.status === 'refunded') attempt.skipped = true
+    else {
+      if (order) order.remaining = (order.remaining ?? 0) + 1
+      state.balance++
+    }
+    save()
+  }
+
+  function readingStatus(id: string) {
+    const attempt = Object.hasOwn(state.attempts, id) ? state.attempts[id] : undefined
+    if (attempt && !attempt.failed && !Object.hasOwn(state.readings, id)) {
+      if (attempt.readyAt !== null && attempt.readyAt < attempt.lease && attempt.readyAt <= now()) {
+        if (['error', 'refund-reserved', 'refund-completed'].includes(attempt.mode)) closeReading(attempt, 'generation_failed')
+        else {
+          state.readings[id] = attempt.result
+          save()
+        }
+      } else if (attempt.lease <= now()) closeReading(attempt, 'lease_expired')
+    }
+    if (Object.hasOwn(state.readings, id)) {
+      return { status: 'completed', interpretation: state.readings[id], readingId: id, freeReadingsBalance: available() }
+    }
+    if (attempt?.failed) {
+      const order = state.orders.find(({ orderId }) => orderId === attempt.orderId)
+      const creditOutcome = attempt.skipped ? 'skipped_refunded' : order?.status === 'refund_pending' ? 'reserved'
+        : order?.status === 'refunded' ? 'package_refunded' : 'credited'
+      return { status: 'failed', readingState: 'refunded', reason: attempt.failed, creditOutcome,
+        readingId: id, freeReadingsBalance: available() }
+    }
+    return attempt ? { status: 'processing', readingId: id, retryAfterMs: 1500 } : { status: 'not_found', readingId: id }
+  }
+
+  function claimReadingCredit() {
+    if (available() < 1) fail(409, 'insufficient_credit')
+    const purchased = state.orders.reduce((total, order) => total + (order.remaining ?? 0), 0)
+    const order = state.balance > purchased ? undefined : state.orders
+      .filter((item) => item.status === 'paid' && (item.remaining ?? 0) > 0)
+      .sort((left, right) => (left.settleAt ?? 0) - (right.settleAt ?? 0) || left.orderId.localeCompare(right.orderId))[0]
+    if (order) order.remaining = order.remaining! - 1
+    state.balance--
+    return order?.orderId
+  }
   async function request(path: string, input?: { method?: string; signal?: AbortSignal; body?: Record<string, unknown> }) {
     await pause(state.settings.delay, input?.signal)
     input?.signal?.throwIfAborted()
@@ -133,38 +194,40 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       if (!order) fail(404)
       return publicOrder(order)
     }
+    const recovery = /^\/api\/telegram\/readings\/([^/]+)\/recover$/.exec(path)
+    if (recovery) {
+      if (input?.method !== 'POST') fail(405)
+      if (state.settings.reading === 'status-error') fail(503)
+      return readingStatus(decodeURIComponent(recovery[1]!).toLowerCase())
+    }
     if (path === '/api/telegram/free-reading' || path === '/api/interpretation') {
       const { readingId, layout, cards } = input?.body ?? {}
       if (!layout || !Array.isArray(cards) || !cards.length) fail(400)
-      const id = typeof readingId === 'string' ? readingId : ''
-      const saved = id && Object.hasOwn(state.readings, id) ? state.readings[id] : undefined
-      if (saved) {
-        if (path === '/api/interpretation') return saved
-        return { status: 'completed', interpretation: saved, readingId: id, freeReadingsBalance: available() }
+      const id = typeof readingId === 'string' ? readingId.toLowerCase() : ''
+      if (path === '/api/telegram/free-reading') {
+        if (!id || ['__proto__', 'constructor', 'prototype'].includes(id)) fail(400)
+        const existing = readingStatus(id)
+        if (existing.status === 'failed') fail(502, 'refunded')
+        if (existing.status !== 'not_found') return existing
       }
       const catalogLayout = typeof layout === 'object' && 'id' in layout ? findLayout(layout.id) : undefined
       if (!catalogLayout || cards.length !== catalogLayout.cardsCount) fail(400)
-      if (path !== '/api/interpretation' && state.settings.reading !== 'saved' && available() < 1) fail(409, 'insufficient_credit')
-      if (state.settings.reading === 'slow') await pause(2200, input?.signal)
-      input?.signal?.throwIfAborted()
-      const latest = id && Object.hasOwn(state.readings, id) ? state.readings[id] : undefined
-      const result = latest ?? interpretation(catalogLayout, cards as ICard[], state.settings.reading)
+      const mode = state.settings.reading
+      const result = interpretation(catalogLayout, cards as ICard[], mode)
       if (path === '/api/interpretation') return result
-      if (!id) fail(400)
-      if (!latest && state.settings.reading === 'error') fail(502, 'refunded')
-      if (!latest && state.settings.reading !== 'saved') {
-        if (available() < 1) fail(409, 'insufficient_credit')
-        const purchased = state.orders.reduce((total, order) => total + (order.remaining ?? 0), 0)
-        if (state.balance <= purchased) {
-          const oldest = state.orders.filter((order) => order.status === 'paid' && (order.remaining ?? 0) > 0)
-            .sort((left, right) => (left.settleAt ?? 0) - (right.settleAt ?? 0))[0]
-          if (oldest) oldest.remaining = oldest.remaining! - 1
-        }
-        state.balance--
+      if (mode === 'saved') {
+        state.readings[id] = result
+      } else {
+        const readyAt = ['crash', 'expire', 'status-error'].includes(mode) ? null
+          : now() + (['slow', 'lost-reservation'].includes(mode) ? 2200 : 0)
+        state.attempts[id] = { orderId: claimReadingCredit(), result, mode, readyAt, lease: now() + 150_000 }
       }
-      state.readings[id] = result
       save()
-      return { status: 'completed', interpretation: result, readingId: id, freeReadingsBalance: available() }
+      if (mode === 'lost-reservation' || mode === 'crash') fail(503)
+      const outcome = readingStatus(id)
+      if (mode === 'lost-result') fail(503)
+      if (outcome.status === 'failed') fail(502, 'refunded')
+      return outcome
     }
     return fail(404)
   }
@@ -205,6 +268,12 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
   }
   return {
     request, confirmInvoice, simulateRefund,
+    expireReading: (id: string) => {
+      if (!Object.hasOwn(state.attempts, id) || Object.hasOwn(state.readings, id) || state.attempts[id]!.failed) return false
+      state.attempts[id]!.lease = now()
+      save()
+      return true
+    },
     refundOrders: () => {
       settle()
       return state.orders.filter(({ status }) => ['paid', 'refund_pending', 'refunded'].includes(status)).map(publicOrder)

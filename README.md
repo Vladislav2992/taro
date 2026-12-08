@@ -46,6 +46,13 @@ Keep the flag disabled when exposing a development server through a tunnel.
 The browser still lets visitors select spreads and cards and links to the Main
 Mini App when `TELEGRAM_BOT_USERNAME` or `NUXT_TELEGRAM_BOT_USERNAME` is configured.
 
+### Managed generation release
+
+Managed generation and scheduled recovery are disabled by default. Follow the
+[managed generation rollout runbook](docs/managed-generation-rollout.md)
+for migration order, isolated PostgreSQL/Neon verification, read-only financial
+checks, the Telegram WebView checklist, cutover and rollback.
+
 ### Development with mock data
 
 Run `npm run dev:mock` and open the URL printed by Nuxt. Use `npm run

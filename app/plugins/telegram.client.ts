@@ -1,4 +1,5 @@
 import { taroStorage } from '../utils/taro-client'
+import { readTelegramReadingDraft } from '../utils/telegram-reading-draft'
 import type { TelegramWebApp } from '~/composables/useTelegram'
 
 export default defineNuxtPlugin((nuxtApp) => {
@@ -57,16 +58,11 @@ export default defineNuxtPlugin((nuxtApp) => {
           }
           const path = router.currentRoute.value.path
           if (path === '/result') {
-            try {
-              const savedSpread = taroStorage().getItem('spread')
-              const id = savedSpread ? JSON.parse(savedSpread)?.id : null
-              if (id) {
-                taroStorage().setItem('telegramResumeSpread', '1')
-                void router.push(`/spreads/${encodeURIComponent(id)}`)
-                return
-              }
-            } catch {
-              // Fall through to the spread list when stored state cannot be read.
+            const owner = telegram.user.value?.id
+            const id = owner && readTelegramReadingDraft(taroStorage(), owner)?.layout.id
+            if (id) {
+              void router.push({ path: `/spreads/${encodeURIComponent(id)}`, query: { resume: '1' } })
+              return
             }
           }
           void router.push('/')

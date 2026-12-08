@@ -2,6 +2,8 @@
 import { mockBackend, mockInvoice } from './session'
 import { mockPrefix } from './backend'
 import type { MockInvoiceStatus, MockRefundOutcome, MockSettings } from './backend'
+import { taroStorage } from '../utils/taro-client'
+import { readTelegramReadingDraft } from '../utils/telegram-reading-draft'
 
 const telegram = useTelegram()
 const route = useRoute()
@@ -14,12 +16,19 @@ const refundOrders = ref(mockBackend.refundOrders())
 const refundOrder = ref('')
 const refundOutcome = ref<MockRefundOutcome>('confirmed')
 const refundResult = ref('')
+const readingNotice = ref('')
 const selectors: { key: keyof Omit<MockSettings, 'delay'>; title: string; options: [string, string][] }[] = [
   { key: 'auth', title: 'Профиль', options: [['ok', 'Авторизован'], ['none', 'Без авторизации'], ['error', 'Ошибка авторизации']] },
   { key: 'referral', title: 'Приглашения', options: [['active', 'Есть приглашённые'], ['zero', 'Нет приглашённых'], ['error', 'Ошибка загрузки']] },
   { key: 'prices', title: 'Цены Stars', options: [['test', '1 / 1 / 1'], ['commercial', '150 / 390 / 990']] },
   { key: 'payment', title: 'Оплата', options: [['paid', 'Успех'], ['cancelled', 'Отмена'], ['failed', 'Ошибка'], ['pending', 'В обработке'], ['delayed', 'Позднее подтверждение'], ['lost-callback', 'Потеря callback после оплаты'], ['lost', 'Потеря ответа POST'], ['expired', 'Истёкший заказ'], ['balance-error', 'Ошибка обновления баланса'], ['refund_pending', 'Возврат в обработке'], ['refunded', 'Возвращён']] },
-  { key: 'reading', title: 'Интерпретация', options: [['normal', 'Успех'], ['short', 'Короткая'], ['long', 'Длинная'], ['slow', 'Длительная генерация'], ['error', 'Ошибка'], ['saved', 'Сохранённый результат']] },
+  { key: 'reading', title: 'Интерпретация', options: [
+    ['normal', 'Успех'], ['short', 'Короткая'], ['long', 'Длинная'], ['slow', 'Длительная генерация'],
+    ['lost-reservation', 'Ответ потерян после списания'], ['lost-result', 'Ответ потерян после сохранения'],
+    ['error', 'Ошибка AI и компенсация'], ['crash', 'Авария до финализации'], ['expire', 'Ожидание истечения lease'],
+    ['refund-reserved', 'Ошибка AI при возврате пакета'], ['refund-completed', 'Ошибка AI после возврата пакета'],
+    ['status-error', 'Проверка статуса недоступна'], ['saved', 'Сохранённый результат'],
+  ] },
   { key: 'network', title: 'Сеть', options: [['ok', 'Работает'], ['error', 'Ошибка запросов']] },
 ]
 
@@ -64,6 +73,13 @@ async function simulateRefund() {
   balance.value = mockBackend.snapshot().balance
   await telegram.refreshAccount()
 }
+
+function expireReading() {
+  const draft = readTelegramReadingDraft(taroStorage(), 'dev-playground')
+  readingNotice.value = draft && mockBackend.expireReading(draft.readingId)
+    ? 'Срок попытки истёк. Нажмите «Проверить результат».'
+    : 'Нет активной попытки для истечения срока.'
+}
 </script>
 
 <template>
@@ -90,6 +106,11 @@ async function simulateRefund() {
         <button type="button" class="app-button" @click="reset">Сбросить моки</button>
       </div>
       <p v-if="saved" role="status">Настройки сохранены.</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="app-button" @click="expireReading">Истечь срок попытки</button>
+        <NuxtLink to="/result" class="app-button">Открыть экран результата</NuxtLink>
+      </div>
+      <p v-if="readingNotice" role="status">{{ readingNotice }}</p>
       <fieldset v-if="refundOrders.length" class="space-y-2 border-t pt-2">
         <legend>Тестовые возвраты</legend>
         <select v-model="refundOrder" aria-label="Заказ для тестового возврата">

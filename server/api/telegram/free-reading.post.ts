@@ -4,7 +4,15 @@ import { useDatabase } from '../../utils/database'
 import { requireTelegramUser } from '../../utils/telegram-auth'
 import { resolveReadingSelection } from '../../utils/reading-catalog'
 import {
+  getTelegramReadingOutcome,
+  runTelegramReadingAttempt,
+  TELEGRAM_READING_AI_TIMEOUT_MS,
+  TelegramLegacyReadingPendingError,
+  TelegramReadingUnavailableError,
+} from '../../utils/telegram-reading-attempts'
+import {
   applyTelegramCredit,
+  canonicalTelegramReadingId,
   completeTelegramReadingInTransaction,
   getCompletedTelegramReading,
   getAvailableTelegramCreditBalance,
@@ -12,6 +20,7 @@ import {
   isTelegramReadingIdOwnedByAnotherUser,
   refundTelegramReadingInTransaction,
   TelegramCreditBalanceError,
+  TelegramCreditIdempotencyConflictError,
   TelegramReadingIdConflictError,
   TelegramReadingRefundedError,
   withTelegramReadingLock,
@@ -21,7 +30,29 @@ type TelegramReadingOutcome =
   | { status: 'completed'; interpretation: string; readingId: string; freeReadingsBalance: number }
   | { status: 'refunded'; reason: 'generation_failed' | 'id_conflict' | 'already_refunded' }
 
-const TELEGRAM_READING_GENERATION_TIMEOUT_MS = 105_000
+function rethrowReadingConflict(error: unknown) {
+  if (error instanceof TelegramCreditIdempotencyConflictError || error instanceof TelegramReadingIdConflictError) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Reading ID conflicts with an existing reading or credit operation',
+      data: { readingState: 'id_conflict' },
+    })
+  }
+}
+
+function rethrowManagedReadingError(error: unknown): never {
+  rethrowReadingConflict(error)
+  if (error instanceof TelegramCreditBalanceError) {
+    throw createError({ statusCode: 409, statusMessage: 'No free readings remain',
+      data: { readingState: 'insufficient_credit' } })
+  }
+  if (error instanceof TelegramLegacyReadingPendingError) {
+    throw createError({ statusCode: 503, statusMessage: 'Previous reading requires reconciliation',
+      data: { readingState: 'legacy_pending' } })
+  }
+  if (!(error instanceof TelegramReadingUnavailableError)) console.error('Telegram reading database operation failed')
+  throw createError({ statusCode: 503, statusMessage: 'Reading outcome could not be confirmed' })
+}
 
 export default defineEventHandler(async (event) => {
   const user = requireTelegramUser(event)
@@ -36,29 +67,33 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'A spread and selected cards are required' })
   }
 
+  const readingId = body.readingId === undefined ? crypto.randomUUID() : canonicalTelegramReadingId(body.readingId)
+  if (!readingId) throw createError({ statusCode: 400, statusMessage: 'Invalid reading ID' })
+
   const sql = useDatabase()
   const requestStartedAt = performance.now()
-  await sql`UPDATE telegram_users SET last_activity_at = NOW() WHERE telegram_id = ${user.id}`
-  const readingId = typeof body.readingId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.readingId)
-    ? body.readingId
-    : crypto.randomUUID()
 
-  if (await isTelegramReadingIdOwnedByAnotherUser(sql, user.id, readingId)) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'Reading ID belongs to another Telegram user',
-      data: { readingState: 'id_conflict' },
-    })
+  function respond(outcome: NonNullable<Awaited<ReturnType<typeof getTelegramReadingOutcome>>>) {
+    if (outcome.status === 'processing') setResponseStatus(event, 202)
+    if (outcome.status === 'refunded') {
+      throw createError({ statusCode: 502, statusMessage: 'Reading attempt was closed',
+        data: { readingState: 'refunded', reason: outcome.reason, readingId } })
+    }
+    return outcome
   }
 
-  const completedInterpretation = await getCompletedTelegramReading(sql, user.id, readingId)
-  if (completedInterpretation) {
-    return {
-      status: 'completed' as const,
-      interpretation: completedInterpretation,
-      readingId,
-      freeReadingsBalance: await getAvailableTelegramCreditBalance(sql, user.id),
-    }
+  let stored: Awaited<ReturnType<typeof getTelegramReadingOutcome>>
+  try {
+    await sql`UPDATE telegram_users SET last_activity_at = NOW() WHERE telegram_id = ${user.id}`
+    stored = await getTelegramReadingOutcome(sql, user.id, readingId)
+  } catch (error) {
+    rethrowManagedReadingError(error)
+  }
+  if (stored) return respond(stored)
+
+  const config = useRuntimeConfig(event)
+  if (config.telegramReadingStartsEnabled !== true) {
+    throw createError({ statusCode: 503, statusMessage: 'New reading generation is paused' })
   }
 
   const selection = resolveReadingSelection(body.layout.id, body.cards)
@@ -66,9 +101,22 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid spread or card selection' })
   }
 
+  if (config.telegramManagedGenerationEnabled === true) {
+    let outcome: Awaited<ReturnType<typeof runTelegramReadingAttempt>>
+    try {
+      outcome = await runTelegramReadingAttempt(sql, user.id, readingId, (timeoutMs) =>
+        generateDeepSeekInterpretation(selection.cards, selection.layout,
+          typeof body.question === 'string' ? body.question : 'Что означает этот расклад?', { timeoutMs }))
+    } catch (error) {
+      return rethrowManagedReadingError(error)
+    }
+    return respond(outcome)
+  }
+
   try {
     await applyTelegramCredit(sql, user.id, -1, 'free_credit_spend', `spend:${user.id}:${readingId}`, readingId)
   } catch (error) {
+    rethrowReadingConflict(error)
     if (error instanceof TelegramCreditBalanceError) {
       throw createError({
         statusCode: 409,
@@ -114,7 +162,7 @@ export default defineEventHandler(async (event) => {
           selection.cards,
           selection.layout,
           typeof body.question === 'string' ? body.question : 'Что означает этот расклад?',
-          { timeoutMs: TELEGRAM_READING_GENERATION_TIMEOUT_MS, signal: lockSignal },
+          { timeoutMs: TELEGRAM_READING_AI_TIMEOUT_MS, signal: lockSignal },
         )
       } catch (error) {
         generationDurationMs = Math.round(performance.now() - generationStartedAt)
@@ -166,6 +214,7 @@ export default defineEventHandler(async (event) => {
       finalizationCommittedMs = Math.round(performance.now() - finalizationStartedAt)
     }
   } catch (error) {
+    rethrowReadingConflict(error)
     console.error('Telegram free reading processing failed', {
       readingId,
       databaseBeforeGenerationMs,

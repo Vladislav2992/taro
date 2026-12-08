@@ -60,8 +60,14 @@ async function withReadingLoad(databaseUrl, run, log) {
   } finally {
     const started = performance.now()
     release()
-    const settled = await Promise.allSettled(readers)
-    await shared.end({ timeout: 5 })
+    const watchdog = setTimeout(() => { void shared.end({ timeout: 0 }).catch(() => {}) }, 30_000)
+    let settled
+    try {
+      settled = await Promise.allSettled(readers)
+    } finally {
+      clearTimeout(watchdog)
+      await shared.end({ timeout: 5 })
+    }
     log({ event: 'load-released', releaseMs: elapsed(started) })
     failure ??= settled.find(({ status }) => status === 'rejected')?.reason
   }
@@ -249,11 +255,19 @@ export async function measureTelegramCheckoutLatency(db, databaseUrl, schema, t,
       checkoutColdMinusWarmLoaded: delta('C', 'D', 'checkoutMs'),
     })
   }
-  const [state] = await db`
-    SELECT free_readings_balance,
-      (SELECT COUNT(*)::int FROM telegram_credit_transactions WHERE telegram_id = '16161') AS credit_operations,
-      (SELECT COALESCE(SUM(remaining_credits), 0)::int FROM telegram_stars_orders WHERE telegram_id = '16161') AS remaining
-    FROM telegram_users WHERE telegram_id = '16161'
-  `
-  assert.deepEqual(state, { free_readings_balance: 0, credit_operations: 0, remaining: 0 })
+  const verifier = postgres(databaseUrl, { max: 1, prepare: false, connect_timeout: 10 })
+  try {
+    const [state] = await verifier.begin(async (tx) => {
+      await tx.unsafe(`SET LOCAL search_path TO "${schema}"`)
+      return tx`
+        SELECT free_readings_balance,
+          (SELECT COUNT(*)::int FROM telegram_credit_transactions WHERE telegram_id = '16161') AS credit_operations,
+          (SELECT COALESCE(SUM(remaining_credits), 0)::int FROM telegram_stars_orders WHERE telegram_id = '16161') AS remaining
+        FROM telegram_users WHERE telegram_id = '16161'
+      `
+    })
+    assert.deepEqual(state, { free_readings_balance: 0, credit_operations: 0, remaining: 0 })
+  } finally {
+    await verifier.end({ timeout: 5 })
+  }
 }
