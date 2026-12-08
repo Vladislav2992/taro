@@ -235,7 +235,8 @@ export function failTelegramReadingAttempt(sql: Sql, telegramId: string, id: str
 }
 
 export async function runTelegramReadingAttempt(sql: Sql, telegramId: string, id: string,
-  generate: (timeoutMs: number) => Promise<string>) {
+  generate: (timeoutMs: number) => Promise<string>,
+  stop?: (phase: 'after_reserve_commit' | 'before_save' | 'after_success_commit') => Promise<void>) {
   const key = { telegramId, readingId: requireReadingId(id), token: randomUUID() }
   let acknowledged = false
   try {
@@ -246,6 +247,7 @@ export async function runTelegramReadingAttempt(sql: Sql, telegramId: string, id
     if (error instanceof TelegramCreditBalanceError || error instanceof TelegramReadingIdConflictError
       || error instanceof TelegramCreditIdempotencyConflictError || error instanceof TelegramLegacyReadingPendingError) throw error
   }
+  if (acknowledged && stop) await stop('after_reserve_commit')
 
   let budget: number
   try {
@@ -264,5 +266,9 @@ export async function runTelegramReadingAttempt(sql: Sql, telegramId: string, id
   } catch {
     return failTelegramReadingAttempt(sql, telegramId, key.readingId, key.token)
   }
-  return completeTelegramReadingAttempt(sql, telegramId, key.readingId, key.token, interpretation)
+  if (!stop) return completeTelegramReadingAttempt(sql, telegramId, key.readingId, key.token, interpretation)
+  await stop('before_save')
+  const outcome = await completeTelegramReadingAttempt(sql, telegramId, key.readingId, key.token, interpretation)
+  if (outcome.status === 'completed') await stop('after_success_commit')
+  return outcome
 }

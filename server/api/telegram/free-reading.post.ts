@@ -3,6 +3,7 @@ import { generateDeepSeekInterpretation } from '../../utils/deepseek'
 import { useDatabase } from '../../utils/database'
 import { requireTelegramUser } from '../../utils/telegram-auth'
 import { resolveReadingSelection } from '../../utils/reading-catalog'
+import { isResilienceBuild, resilienceSettings, resilienceStop, resilienceTrace } from '../../utils/vercel-resilience'
 import {
   getTelegramReadingOutcome,
   runTelegramReadingAttempt,
@@ -70,7 +71,15 @@ export default defineEventHandler(async (event) => {
   const readingId = body.readingId === undefined ? crypto.randomUUID() : canonicalTelegramReadingId(body.readingId)
   if (!readingId) throw createError({ statusCode: 400, statusMessage: 'Invalid reading ID' })
 
-  const sql = useDatabase()
+  const config = useRuntimeConfig(event)
+  const resilience = isResilienceBuild ? resilienceSettings() : undefined
+  if (resilience && (user.id !== resilience.telegramId || readingId !== resilience.readingId
+    || config.telegramManagedGenerationEnabled !== true)) {
+    throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  }
+  const trace = resilience && resilienceTrace(readingId, 'generation')
+  const database = useDatabase()
+  const sql = trace ? await trace.database(database) : database
   const requestStartedAt = performance.now()
 
   function respond(outcome: NonNullable<Awaited<ReturnType<typeof getTelegramReadingOutcome>>>) {
@@ -91,7 +100,6 @@ export default defineEventHandler(async (event) => {
   }
   if (stored) return respond(stored)
 
-  const config = useRuntimeConfig(event)
   if (config.telegramReadingStartsEnabled !== true) {
     throw createError({ statusCode: 503, statusMessage: 'New reading generation is paused' })
   }
@@ -105,8 +113,10 @@ export default defineEventHandler(async (event) => {
     let outcome: Awaited<ReturnType<typeof runTelegramReadingAttempt>>
     try {
       outcome = await runTelegramReadingAttempt(sql, user.id, readingId, (timeoutMs) =>
-        generateDeepSeekInterpretation(selection.cards, selection.layout,
-          typeof body.question === 'string' ? body.question : 'Что означает этот расклад?', { timeoutMs }))
+        resilience ? Promise.resolve('Синтетическая интерпретация для проверки восстановления.') :
+          generateDeepSeekInterpretation(selection.cards, selection.layout,
+            typeof body.question === 'string' ? body.question : 'Что означает этот расклад?', { timeoutMs }),
+      resilience && trace ? resilienceStop(resilience.stage, trace.log) : undefined)
     } catch (error) {
       return rethrowManagedReadingError(error)
     }

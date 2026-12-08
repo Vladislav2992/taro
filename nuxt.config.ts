@@ -11,6 +11,10 @@ export default defineNuxtConfig({
     }
   },
   ssr: true,
+  nitro: {
+    replace: { __TARO_RESILIENCE_BUILD__: JSON.stringify(process.env.TARO_RESILIENCE_BUILD === '1') },
+    ...(process.env.TARO_RESILIENCE_BUILD === '1' ? { vercel: { functions: { maxDuration: 45 } } } : {}),
+  },
   runtimeConfig: {
     enableDevReading: false,
     telegramReadingStartsEnabled: true,

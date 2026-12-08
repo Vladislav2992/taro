@@ -1,4 +1,5 @@
 import postgres from 'postgres'
+import { isResilienceBuild, verifyResilienceDatabase } from './vercel-resilience'
 
 let client: ReturnType<typeof postgres> | undefined
 let checkoutClient: ReturnType<typeof postgres> | undefined
@@ -9,6 +10,7 @@ function requireDatabaseUrl() {
   if (!databaseUrl) {
     throw createError({ statusCode: 503, statusMessage: 'Database is not configured' })
   }
+  if (isResilienceBuild) verifyResilienceDatabase(databaseUrl)
   return databaseUrl
 }
 
@@ -19,6 +21,7 @@ export function useDatabase() {
     idle_timeout: 20,
     connect_timeout: 10,
     prepare: false,
+    ...(isResilienceBuild ? { ssl: 'verify-full' as const } : {}),
   })
 
   return client
@@ -37,7 +40,7 @@ export function createTelegramCheckoutDatabase(databaseUrl: string, ssl?: 'verif
 export async function withTelegramCheckoutDatabase<T>(signal: AbortSignal, run: (sql: ReturnType<typeof postgres>) => Promise<T>) {
   signal.throwIfAborted()
   const databaseUrl = requireDatabaseUrl()
-  checkoutClient ??= createTelegramCheckoutDatabase(databaseUrl)
+  checkoutClient ??= createTelegramCheckoutDatabase(databaseUrl, isResilienceBuild ? 'verify-full' : undefined)
   const active = checkoutClient
   let closing: Promise<void> | undefined
   const close = () => {
