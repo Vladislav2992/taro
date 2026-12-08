@@ -12,6 +12,7 @@ const orders = '/api/telegram/stars/orders'
 const reading = '/api/telegram/free-reading'
 const packages = '/api/telegram/stars/packages'
 const settings = { ...initialMockSettings, delay: 0 }
+const recover = (id) => [`/api/telegram/readings/${id}/recover`, { method: 'POST' }]
 
 function fixture() {
   const values = new Map([['spread', 'real-draft']])
@@ -36,6 +37,46 @@ test('mock reading spends once and survives reopening', async () => {
   assert.deepEqual(await reopened.request(reading, { ...input, body: { ...input.body, layout: { id: 'legacy-layout' } } }), first)
   await assert.rejects(backend.request(reading, { ...input, body: { ...input.body, readingId: 'other' } }), { statusCode: 409 })
   assert.equal(storage.getItem('spread'), 'real-draft')
+})
+
+test('mock recovery survives reload after both kinds of lost response and compensates an expired crash once', async () => {
+  for (const mode of ['lost-reservation', 'lost-result', 'crash', 'error', 'expire', 'status-error']) {
+    const { backend, storage, advance } = fixture()
+    backend.configure({ ...settings, reading: mode }, 1)
+    const input = { method: 'POST', body: { layout, readingId: 'test-attempt', cards } }
+    if (['expire', 'status-error'].includes(mode)) assert.equal((await backend.request(reading, input)).status, 'processing')
+    else await assert.rejects(backend.request(reading, input), { statusCode: mode === 'error' ? 502 : 503 })
+    const restored = createMockBackend(storage, () => 1000)
+    if (mode === 'status-error') {
+      await assert.rejects(restored.request(...recover('test-attempt')), { statusCode: 503 })
+      restored.configure(settings, 0)
+    }
+    if (mode === 'lost-reservation') {
+      assert.equal((await restored.request(...recover('test-attempt'))).status, 'processing')
+      advance(3000)
+      assert.equal((await backend.request(...recover('test-attempt'))).status, 'completed')
+    } else {
+      restored.expireReading('test-attempt')
+      const result = await restored.request(...recover('test-attempt'))
+      assert.equal(result.status, mode === 'lost-result' ? 'completed' : 'failed')
+      assert.deepEqual(await restored.request(...recover('test-attempt')), result)
+      assert.equal(result.freeReadingsBalance, mode === 'lost-result' ? 0 : 1)
+    }
+  }
+})
+
+test('mock failure reports a reserved or finally returned Stars package without making a credit available', async () => {
+  for (const [mode, creditOutcome] of [['refund-reserved', 'reserved'], ['refund-completed', 'skipped_refunded']]) {
+    const { backend, advance } = fixture()
+    backend.configure({ ...settings, reading: mode }, 0)
+    const order = await backend.request(orders, { method: 'POST', body: { packageId: 'single', requestKey: mode } })
+    backend.confirmInvoice(order.invoiceUrl)
+    advance(2)
+    await assert.rejects(backend.request(reading, { method: 'POST', body: { layout, cards, readingId: mode } }), { statusCode: 502 })
+    const result = await backend.request(...recover(mode))
+    assert.equal(result.creditOutcome, creditOutcome)
+    assert.equal(result.freeReadingsBalance, 0)
+  }
 })
 
 test('mock order snapshots the price, retries the key and settles delayed payment once', async () => {

@@ -35,6 +35,9 @@ const testDatabaseUrl = process.env.TEST_DATABASE_URL
 const webhookOnly = process.env.TARO_TEST_WEBHOOK_ONLY === '1'
 const refundsOnly = process.env.TARO_TEST_REFUNDS_ONLY === '1'
 const checkoutLatencyOnly = webhookOnly && process.env.TARO_TEST_CHECKOUT_LATENCY === '1'
+const focused = process.env.TARO_TEST_READING_SCENARIO
+assert.ok(!focused || ['fencing', 'commit', 'financial', 'load', 'recovery-correctness', 'recovery-throughput'].includes(focused),
+  'Unknown focused reading scenario')
 
 function databaseIdentity(connectionString) {
   const url = new URL(connectionString)
@@ -84,49 +87,120 @@ test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : c
     }
   }
 
-  const admin = postgres(testDatabaseUrl, { max: 1, prepare: false })
+  const admin = postgres(testDatabaseUrl, { max: 1, prepare: false, connect_timeout: 10 })
   const schema = `telegram_referral_test_${randomUUID().replaceAll('-', '')}`
-  await admin.unsafe(`CREATE SCHEMA "${schema}"`)
 
-  const pool = postgres(testDatabaseUrl, { max: 8, prepare: false })
+  const trace = Boolean(focused && process.env.TARO_TEST_TRACE_PHASES === '1')
+  const pool = postgres(testDatabaseUrl, { max: 8, prepare: false, connect_timeout: 10,
+    debug: trace ? (connection, query) => {
+      const marker = /^(begin|commit|rollback)\b/i.exec(query.trim())?.[1]?.toUpperCase()
+      if (marker) t.diagnostic(`driver ${marker} dispatched on connection ${connection} at ${Math.round(performance.now())}ms`)
+    } : false })
   const db = (strings, ...values) => pool.begin(async (tx) => {
     await tx.unsafe(`SET LOCAL search_path TO "${schema}"`)
     return tx(strings, ...values)
   })
-  db.begin = (run) => pool.begin(async (tx) => {
-    await tx.unsafe(`SET LOCAL search_path TO "${schema}"`)
-    return run(tx)
-  })
+  db.begin = async (run) => {
+    const start = performance.now()
+    let phase = 'acquire+BEGIN'
+    let afterWork = start
+    try {
+      return await pool.begin(async (tx) => {
+        if (trace) t.diagnostic(`transaction acquire+BEGIN: ${Math.round(performance.now() - start)}ms`)
+        phase = 'SQL'
+        try {
+          await tx.unsafe(`SET LOCAL search_path TO "${schema}"`)
+          const result = await run(tx)
+          phase = 'COMMIT'
+          return result
+        } catch (error) {
+          phase = 'ROLLBACK'
+          throw error
+        } finally {
+          afterWork = performance.now()
+        }
+      })
+    } finally {
+      if (trace) t.diagnostic(`transaction ${phase}: ${Math.round(performance.now() - afterWork)}ms; total ${Math.round(performance.now() - start)}ms`)
+    }
+  }
   const withSchemaConnection = async (run) => {
     return run(db)
   }
+  const cleanupSchema = async () => {
+    const cleanup = postgres(testDatabaseUrl, { max: 1, prepare: false, connect_timeout: 10 })
+    try {
+      await cleanup.begin(async (tx) => {
+        await tx`SET LOCAL lock_timeout = '2s'`
+        await tx`SET LOCAL statement_timeout = '10s'`
+        await tx.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
+      })
+    } catch (error) {
+      const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code : 'unknown'
+      throw new Error(`Could not clean up this run's isolated schema ${schema} (code ${code})`)
+    } finally {
+      await cleanup.end({ timeout: 5 })
+    }
+  }
+  const applySqlFile = async (path) => {
+    const sql = await readFile(new URL(`../server/database/${path}`, import.meta.url), 'utf8')
+    await db.begin((tx) => tx.unsafe(sql.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple())
+  }
+  const applyGenerationMigration = () => applySqlFile('migrations/20261207_telegram_reading_generation.sql')
   const testWebhook = () => t.test('Telegram webhook persists checkout decisions and financial outcomes', async (subtest) => {
     const { testStarsWebhookPersistence } = await import('./telegram-webhook.scenarios.mjs')
     await testStarsWebhookPersistence(db, testDatabaseUrl, schema, subtest, async () => {
       // The load scenario uses separate pools. Retire the now-idle fixture connections.
-      await Promise.all([pool.close(), admin.close()])
+      await pool.end({ timeout: 5 })
     })
   })
 
   try {
-    if (webhookOnly || refundsOnly) {
+    try {
+      await admin.unsafe(`CREATE SCHEMA "${schema}"`)
+    } finally {
+      await admin.end({ timeout: 5 })
+    }
+    if (focused || webhookOnly || refundsOnly) {
       for (const path of ['telegram-users.sql', 'migrations/20261009_telegram_referrals_credits.sql',
-        'migrations/20261202_telegram_stars_credits.sql']) {
-        const sql = await readFile(new URL(`../server/database/${path}`, import.meta.url), 'utf8')
-        await db.begin((tx) => tx.unsafe(sql.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple())
+        'migrations/20261202_telegram_stars_credits.sql', 'migrations/20261202_telegram_stars_webhook_incidents.sql']) {
+        await applySqlFile(path)
       }
-      if (refundsOnly) {
-        const migration = await readFile(new URL('../server/database/migrations/20261205_telegram_stars_refunds.sql', import.meta.url), 'utf8')
-        const apply = () => db.begin((tx) => tx.unsafe(migration.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple())
+      if (focused) {
+        await applySqlFile('migrations/20261205_telegram_stars_refunds.sql')
+        await applyGenerationMigration()
+        await applySqlFile('migrations/20261207_telegram_reading_terminal_guard.sql')
+        await applySqlFile('migrations/20261207_telegram_reading_transition_and_recovery.sql')
+        if (focused.startsWith('recovery-')) {
+          const { testTelegramReadingRecovery } = await import('./telegram-reading-recovery.scenarios.mjs')
+          await testTelegramReadingRecovery(db, t, testDatabaseUrl, focused)
+        } else {
+          const { testManagedTelegramReadings } = await import('./telegram-reading-managed.scenarios.mjs')
+          await testManagedTelegramReadings(db, testDatabaseUrl, schema, t, focused)
+        }
+      } else if (refundsOnly) {
+        const apply = () => applySqlFile('migrations/20261205_telegram_stars_refunds.sql')
         await apply()
         await apply()
+        await t.test('generation migration applies to an empty schema with all previous migrations', async () => {
+          await applyGenerationMigration()
+          await applyGenerationMigration()
+          for (let pass = 0; pass < 2; pass++) {
+            await applySqlFile('migrations/20261207_telegram_reading_terminal_guard.sql')
+            await applySqlFile('migrations/20261207_telegram_reading_transition_and_recovery.sql')
+          }
+          assert.equal((await db`SELECT 1 FROM telegram_readings`).length, 0)
+        })
         const { testStarsRefundPersistence } = await import('./telegram-stars-refunds.scenarios.mjs')
         await testStarsRefundPersistence(db, t)
-      } else if (checkoutLatencyOnly) {
-        const { measureTelegramCheckoutLatency } = await import('./telegram-checkout-latency.scenarios.mjs')
-        await measureTelegramCheckoutLatency(db, testDatabaseUrl, schema, t, () => Promise.all([pool.close(), admin.close()]))
       } else {
-        await testWebhook()
+        await applyGenerationMigration()
+        if (checkoutLatencyOnly) {
+          const { measureTelegramCheckoutLatency } = await import('./telegram-checkout-latency.scenarios.mjs')
+          await measureTelegramCheckoutLatency(db, testDatabaseUrl, schema, t, () => pool.end({ timeout: 5 }))
+        } else {
+          await testWebhook()
+        }
       }
       return
     }
@@ -154,14 +228,16 @@ test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : c
       await db`INSERT INTO telegram_credit_transactions (telegram_id, amount, operation_type, idempotency_key)
         VALUES ('reader', -1, 'free_credit_spend', ${`spend:reader:${legacyReading}`})`
       const savedReading = randomUUID()
+      const historicalWithoutText = randomUUID()
       await db`INSERT INTO telegram_readings (reading_id, telegram_id, interpretation)
-        VALUES (${savedReading}, 'reader', 'pre-migration result')`
+        VALUES (${savedReading}, 'reader', 'pre-migration result'), (${historicalWithoutText}, 'reader', NULL)`
       const readLegacyRows = async () => {
         const [row] = await db`
           SELECT
             (SELECT jsonb_agg(to_jsonb(u) ORDER BY telegram_id) FROM telegram_users u) AS users,
             (SELECT jsonb_agg(to_jsonb(r) ORDER BY referred_user_id) FROM telegram_referrals r) AS referrals,
-            (SELECT jsonb_agg(to_jsonb(r) ORDER BY reading_id) FROM telegram_readings r) AS readings,
+            (SELECT jsonb_agg(to_jsonb(r) - ARRAY['generation_state', 'generation_owner', 'lease_expires_at',
+              'finalized_at', 'failure_reason'] ORDER BY reading_id) FROM telegram_readings r) AS readings,
             (SELECT jsonb_agg(to_jsonb(c) - 'stars_order_id' - 'compensation_skipped_at' ORDER BY id)
               FROM telegram_credit_transactions c) AS credits
         `
@@ -174,6 +250,21 @@ test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : c
       assert.deepEqual(await readLegacyRows(), beforeStars)
       await db.begin((tx) => tx.unsafe(starsStatements).simple())
       assert.deepEqual(await readLegacyRows(), beforeStars)
+      await applySqlFile('migrations/20261202_telegram_stars_webhook_incidents.sql')
+      await applySqlFile('migrations/20261205_telegram_stars_refunds.sql')
+      const diagnostics = await readFile(new URL('../server/database/diagnostics/telegram-reading-history.sql', import.meta.url), 'utf8')
+      const [historical, operations] = await db.begin(async (tx) => {
+        await tx`SET TRANSACTION READ ONLY`
+        return tx.unsafe(diagnostics.replace(/^BEGIN TRANSACTION READ ONLY;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple()
+      })
+      assert.equal(historical[0].reading_id, historicalWithoutText)
+      assert.equal(operations[0].evidence, 'debit_without_closure_evidence')
+      await applyGenerationMigration()
+      assert.deepEqual(await readLegacyRows(), beforeStars)
+      await applyGenerationMigration()
+      assert.deepEqual(await readLegacyRows(), beforeStars)
+      assert.deepEqual(await refundTelegramReading(db, 'reader', historicalWithoutText), { refunded: false, completed: true })
+      assert.equal(await getCompletedTelegramReading(db, 'reader', historicalWithoutText), undefined)
       assert.equal(await getAvailableTelegramCreditBalance(db, 'reader'), 4)
       assert.equal(await getCompletedTelegramReading(db, 'reader', savedReading), 'pre-migration result')
       assert.equal((await applyTelegramCredit(db, 'reader', -1, 'free_credit_spend', `spend:reader:${legacyReading}`, legacyReading)).applied, false)
@@ -345,6 +436,37 @@ test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : c
     assert.equal(await withSchemaConnection((db) => isTelegramReadingIdOwnedByAnotherUser(db, 'referred-b', sameId)), true)
     await t.test('Stars purchases, FIFO spending, and generation compensation', () => testStarsCredits(db))
     await t.test('Concurrent top-up, referral reward, and spending preserve the wallet', () => testConcurrentCredits(db))
+    await applySqlFile('migrations/20261207_telegram_reading_terminal_guard.sql')
+    await applySqlFile('migrations/20261207_telegram_reading_terminal_guard.sql')
+    const rolloutSnapshot = async () => {
+      const sql = await readFile(new URL('../server/database/diagnostics/telegram-reading-rollout-snapshot.sql', import.meta.url), 'utf8')
+      return db.begin(async (tx) => {
+        await tx`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`
+        return tx.unsafe(sql.replace(/^BEGIN[^;]*;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple()
+      })
+    }
+    const beforeReleaseGuard = await rolloutSnapshot()
+    await applySqlFile('migrations/20261207_telegram_reading_transition_and_recovery.sql')
+    await applySqlFile('migrations/20261207_telegram_reading_transition_and_recovery.sql')
+    assert.deepEqual(await rolloutSnapshot(), beforeReleaseGuard)
+    const postflight = await readFile(new URL('../server/database/diagnostics/telegram-reading-rollout-post.sql', import.meta.url), 'utf8')
+    const postflightResults = await db.begin(async (tx) => {
+      await tx`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`
+      return tx.unsafe(postflight.replace(/^BEGIN[^;]*;\s*/, '').replace(/\s*COMMIT;\s*$/, '')).simple()
+    })
+    const [columns, triggers, constraints, indexes, , anomalies] = postflightResults.filter((result) => result.command === 'SELECT')
+    assert.equal(columns.length, 7)
+    assert.equal(triggers.length, 3)
+    assert.equal(constraints[0].convalidated, true)
+    assert.equal(indexes.length, 3)
+    assert.equal(anomalies.length, 0)
+    // State-shape tests intentionally construct anomalous records. Introduce them after the rollout baseline check.
+    const { testReadingGenerationCompatibility } = await import('./telegram-reading-generation.scenarios.mjs')
+    await testReadingGenerationCompatibility(db, t)
+    const { testManagedTelegramReadings } = await import('./telegram-reading-managed.scenarios.mjs')
+    await testManagedTelegramReadings(db, testDatabaseUrl, schema, t)
+    const { testTelegramReadingRecovery } = await import('./telegram-reading-recovery.scenarios.mjs')
+    await testTelegramReadingRecovery(db, t, testDatabaseUrl)
     await t.test('Stars orders and invoice links are recoverable without crediting purchases', async () => {
       const { testStarsOrderPersistence } = await import('./telegram-stars-orders.scenarios.mjs')
       await testStarsOrderPersistence(db)
@@ -352,8 +474,7 @@ test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : c
     await testWebhook()
   } finally {
     await pool.end({ timeout: 5 })
-    await admin.unsafe(`DROP SCHEMA "${schema}" CASCADE`)
-    await admin.end({ timeout: 5 })
+    await cleanupSchema()
   }
 })
 

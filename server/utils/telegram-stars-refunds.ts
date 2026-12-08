@@ -109,11 +109,20 @@ export async function requestStarsRefund(sql: Sql, orderId: string, operator: st
       SELECT 1 FROM telegram_credit_transactions debit
       WHERE debit.stars_order_id = ${orderId} AND debit.operation_type = 'free_credit_spend'
         AND debit.compensation_skipped_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM telegram_readings r
-          WHERE r.telegram_id = debit.telegram_id AND r.reading_id::text = debit.source_id)
-        AND NOT EXISTS (SELECT 1 FROM telegram_credit_transactions compensation
-          WHERE compensation.telegram_id = debit.telegram_id AND compensation.stars_order_id = debit.stars_order_id
-            AND compensation.operation_type = 'generation_refund' AND compensation.source_id = debit.source_id)
+        AND (
+          EXISTS (SELECT 1 FROM telegram_credit_transactions other
+            WHERE other.telegram_id = debit.telegram_id AND other.operation_type = 'free_credit_spend'
+              AND other.id <> debit.id AND lower(other.source_id) = lower(debit.source_id))
+          OR (
+            NOT EXISTS (SELECT 1 FROM telegram_readings r
+              WHERE r.telegram_id = debit.telegram_id AND r.reading_id::text = lower(debit.source_id)
+                AND (r.generation_state IS NULL OR r.generation_state = 'completed'))
+            AND NOT EXISTS (SELECT 1 FROM telegram_credit_transactions compensation
+              WHERE compensation.telegram_id = debit.telegram_id AND compensation.stars_order_id = debit.stars_order_id
+                AND compensation.operation_type = 'generation_refund'
+                AND lower(compensation.source_id) = lower(debit.source_id))
+          )
+        )
       LIMIT 1
     `
     if (unsettled) return { status: 'ineligible' } as const

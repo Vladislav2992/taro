@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { taroStorage } from '../../utils/taro-client'
+import {
+  parseReadingDraftValue, prepareTelegramReading, readTelegramReadingDraft, telegramPurchaseSelectionKey,
+} from '../../utils/telegram-reading-draft'
+import type { TelegramReadingSelection } from '../../utils/telegram-reading-draft'
 import { onMounted, ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { shuffleCards } from '~/composables/shuffleCards'
@@ -67,29 +71,29 @@ const addToPlayground = (card: ICard) => {
 }
 
 const requestReading = async () => {
+  if (isSubmitting.value || !currentSpread) return
   isSubmitting.value = true
   try {
     await telegram.waitForInitialization()
-    taroStorage().setItem('spread', JSON.stringify(currentSpread))
-    taroStorage().setItem('cards', JSON.stringify(selectedCards.value))
-
     if (telegram.isTelegram.value) {
-      if (!telegram.initData.value) {
+      const owner = telegram.user.value?.id
+      if (!telegram.initData.value || !owner) {
         readingError.value = true
         return
       }
       if (telegram.balance.value === 0) {
-        taroStorage().setItem('telegramResumeSpread', 'purchase')
+        taroStorage().setItem(telegramPurchaseSelectionKey(owner), JSON.stringify({ layout: currentSpread, cards: selectedCards.value }))
         starsModal.value = true
         return
       }
-      taroStorage().setItem('readingMode', 'telegram-free')
-      taroStorage().removeItem('telegramResumeSpread')
+      taroStorage().removeItem(telegramPurchaseSelectionKey(owner))
+      prepareTelegramReading(taroStorage(), owner, { layout: currentSpread, cards: selectedCards.value })
       await router.push('/result')
       return
     }
     if (devReadingEnabled.value) {
-      taroStorage().removeItem('readingMode')
+      taroStorage().setItem('spread', JSON.stringify(currentSpread))
+      taroStorage().setItem('cards', JSON.stringify(selectedCards.value))
       await router.push('/result')
     }
   } catch {
@@ -101,43 +105,50 @@ const requestReading = async () => {
 
 }
 
-onMounted(async () => {
+function updateFan() {
   if (!currentSpread) return
-
-  if (taroStorage().getItem('telegramResumeSpread')) await telegram.waitForInitialization()
-  let savedSpreadId: string | undefined
-  try {
-    const savedSpread = taroStorage().getItem('spread')
-    savedSpreadId = savedSpread ? JSON.parse(savedSpread)?.id : undefined
-  } catch {
-    savedSpreadId = undefined
-  }
-  const resumeReason = taroStorage().getItem('telegramResumeSpread')
-  const shouldResume = telegram.isTelegram.value
-    && (resumeReason === '1' || resumeReason === 'purchase')
-    && String(savedSpreadId) === String(spreadId)
-  if (!shouldResume || resumeReason === '1') taroStorage().removeItem('telegramResumeSpread')
-  if (shouldResume) {
-    try {
-      const cards = JSON.parse(taroStorage().getItem('cards') ?? '[]') as ICard[]
-      resetSelectedCards()
-      cards.forEach((card) => setSelectedCard(card))
-    } catch {
-      resetSelectedCards()
-    }
-  } else {
-    resetSelectedCards()
-    for (const key of ['spread', 'cards', 'devInterpretation', 'readingMode', 'telegramReadingId', 'telegramReadingNeedsCredit']) {
-      taroStorage().removeItem(key)
-    }
-  }
-
-  draftReady.value = true
   const selectedIds = new Set(selectedCards.value.map((card) => card.id))
   const remainingCards = cards.value.filter((card) => !selectedIds.has(card.id))
   cardsFan.value = selectedCards.value.length >= currentSpread.cardsCount
     ? []
     : shuffleCards(remainingCards).slice(0, Math.max(15, currentSpread.cardsCount - selectedCards.value.length))
+}
+
+watch(() => telegram.user.value?.id, (owner, previous) => {
+  if (draftReady.value && previous && owner !== previous) {
+    resetSelectedCards()
+    updateFan()
+  }
+})
+
+onMounted(async () => {
+  if (!currentSpread) return
+
+  await telegram.waitForInitialization()
+  if (telegram.accountLoading.value) {
+    await new Promise<void>((resolve) => {
+      const stop = watch(telegram.accountLoading, (loading) => {
+        if (loading) return
+        stop()
+        resolve()
+      })
+    })
+  }
+  const owner = telegram.user.value?.id
+  const storage = taroStorage()
+  const selection = owner && telegram.isTelegram.value
+    ? route.query.resume === '1'
+      ? readTelegramReadingDraft(storage, owner)
+      : parseReadingDraftValue<TelegramReadingSelection>(storage.getItem(telegramPurchaseSelectionKey(owner)))
+    : null
+  resetSelectedCards()
+  if (selection && selection.layout?.id === spreadId && Array.isArray(selection.cards)) {
+    selection.cards.forEach((card) => setSelectedCard(card))
+  }
+  if (!telegram.isTelegram.value) storage.removeItem('devInterpretation')
+
+  draftReady.value = true
+  updateFan()
 })
 
 useSeoMeta({

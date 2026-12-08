@@ -24,15 +24,20 @@ export function useDatabase() {
   return client
 }
 
-export async function withTelegramCheckoutDatabase<T>(signal: AbortSignal, run: (sql: ReturnType<typeof postgres>) => Promise<T>) {
-  signal.throwIfAborted()
-  const databaseUrl = requireDatabaseUrl()
-  checkoutClient ??= postgres(databaseUrl, {
+export function createTelegramCheckoutDatabase(databaseUrl: string, ssl?: 'verify-full') {
+  return postgres(databaseUrl, {
     max: 1,
     idle_timeout: 20,
     connect_timeout: 2,
     prepare: false,
+    ...(ssl ? { ssl } : {}),
   })
+}
+
+export async function withTelegramCheckoutDatabase<T>(signal: AbortSignal, run: (sql: ReturnType<typeof postgres>) => Promise<T>) {
+  signal.throwIfAborted()
+  const databaseUrl = requireDatabaseUrl()
+  checkoutClient ??= createTelegramCheckoutDatabase(databaseUrl)
   const active = checkoutClient
   let closing: Promise<void> | undefined
   const close = () => {

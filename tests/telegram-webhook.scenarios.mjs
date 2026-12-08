@@ -348,8 +348,15 @@ async function measureCheckoutUnderLoad(databaseUrl, schema, orderId, approveChe
     await stage('release simulated readings and close test pools', 'shared + checkout', async (mark, log) => {
       resume()
       mark('commit reading transactions and release connections')
-      const [probe, ...readerResults] = await Promise.allSettled([queuedProbe, ...readers])
-      await Promise.all([shared.end({ timeout: 5 }), isolated.end({ timeout: 5 })])
+      const watchdog = setTimeout(() => { void shared.end({ timeout: 0 }).catch(() => {}) }, 30_000)
+      let settled
+      try {
+        settled = await Promise.allSettled([queuedProbe, ...readers])
+      } finally {
+        clearTimeout(watchdog)
+        await Promise.all([shared.end({ timeout: 5 }), isolated.end({ timeout: 5 })])
+      }
+      const [probe, ...readerResults] = settled
       mark('both load pools closed')
       if (probe.status === 'fulfilled' && queuedProbe) log(`shared queued connection + BEGIN ${probe.value.toFixed(0)} ms`)
       const failedReader = readerResults.find((result) => result.status === 'rejected')

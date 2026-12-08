@@ -46,6 +46,18 @@ export class TelegramReadingIdConflictError extends Error {
   }
 }
 
+export function canonicalTelegramReadingId(value: unknown) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+    ? value.toLowerCase()
+    : null
+}
+
+export function requireReadingId(value: string) {
+  const readingId = canonicalTelegramReadingId(value)
+  if (!readingId) throw new TelegramReadingIdConflictError()
+  return readingId
+}
+
 function readingCreditKey(kind: 'spend' | 'refund', telegramId: string, readingId: string) {
   return `${kind}:${telegramId}:${readingId}`
 }
@@ -84,6 +96,45 @@ interface TelegramCreditOperation {
   source_id: string | null
   stars_order_id: string | null
   compensation_skipped_at: Date | null
+}
+
+interface ReadingCreditOperation extends TelegramCreditOperation {
+  idempotency_key: string
+}
+
+export async function readReadingJournal(sql: TelegramSqlExecutor, telegramId: string, readingId: string,
+  checkOtherOwners = false) {
+  readingId = requireReadingId(readingId)
+  const operations = await sql<ReadingCreditOperation[]>`
+    SELECT telegram_id, operation_type, amount, source_id, stars_order_id, compensation_skipped_at, idempotency_key
+    FROM telegram_credit_transactions
+    WHERE ((operation_type IN ('free_credit_spend', 'generation_refund') AND lower(source_id) = ${readingId})
+      OR ((lower(idempotency_key) LIKE 'spend:%' OR lower(idempotency_key) LIKE 'refund:%')
+        AND right(lower(idempotency_key), 36) = ${readingId}))
+      AND (${checkOtherOwners} OR telegram_id = ${telegramId})
+  `
+
+  let debit: ReadingCreditOperation | undefined
+  let compensation: ReadingCreditOperation | undefined
+  for (const operation of operations) {
+    if (operation.telegram_id !== telegramId) throw new TelegramReadingIdConflictError()
+    const isDebit = operation.operation_type === 'free_credit_spend'
+    if (!isDebit && operation.operation_type !== 'generation_refund') throw new TelegramCreditIdempotencyConflictError()
+    const prefix = `${isDebit ? 'spend' : 'refund'}:${telegramId}:`
+    if (!operation.idempotency_key.startsWith(prefix)
+      || canonicalTelegramReadingId(operation.idempotency_key.slice(prefix.length)) !== readingId
+      || (operation.source_id === null ? !isDebit : canonicalTelegramReadingId(operation.source_id) !== readingId)
+      || operation.amount !== (isDebit ? -1 : 1)
+      || (isDebit ? debit : compensation)) {
+      throw new TelegramCreditIdempotencyConflictError()
+    }
+    if (isDebit) debit = operation
+    else compensation = operation
+  }
+  if (compensation && (!debit || debit.stars_order_id !== compensation.stars_order_id || debit.compensation_skipped_at)) {
+    throw new TelegramCreditIdempotencyConflictError()
+  }
+  return { debit, compensation }
 }
 
 async function getTelegramCreditOperation(sql: TelegramSqlExecutor, key: string) {
@@ -128,18 +179,41 @@ export async function applyTelegramCreditInTransaction(
   idempotencyKey: string = randomUUID(),
   sourceId: string | null = null,
   starsOrderId: string | null = null,
+  generationOwner?: string,
 ) {
   await lockTelegramCreditUser(tx, telegramId)
   const isSpend = type === 'free_credit_spend'
   if (isSpend && (amount !== -1 || starsOrderId !== null)) {
     throw new Error('A reading spends one credit and selects its source under the user lock')
   }
+  if (isSpend) {
+    const prefix = `spend:${telegramId}:`
+    const keyId = idempotencyKey.startsWith(prefix) ? canonicalTelegramReadingId(idempotencyKey.slice(prefix.length)) : null
+    if (keyId === null || (sourceId !== null && keyId !== canonicalTelegramReadingId(sourceId))) {
+      throw new TelegramCreditIdempotencyConflictError()
+    }
+    const [reading] = await tx<{ telegram_id: string; has_result: boolean; generation_owner: string | null }[]>`
+      SELECT telegram_id, (interpretation ~ '[^[:space:]]') IS TRUE
+        AND (generation_state IS NULL OR generation_state = 'completed') AS has_result, generation_owner
+      FROM telegram_readings WHERE reading_id = ${keyId}
+    `
+    if (generationOwner
+      ? reading?.telegram_id !== telegramId || reading.generation_owner !== generationOwner
+      : reading && (reading.telegram_id !== telegramId || !reading.has_result)) {
+      throw new TelegramReadingIdConflictError()
+    }
+    const { debit } = await readReadingJournal(tx, telegramId, keyId, true)
+    if (generationOwner && debit) throw new TelegramCreditIdempotencyConflictError()
+    if (debit || reading?.has_result) {
+      return { balance: await getAvailableTelegramCreditBalance(tx, telegramId), applied: false,
+        starsOrderId: debit?.stars_order_id ?? null }
+    }
+    idempotencyKey = readingCreditKey('spend', telegramId, keyId)
+    sourceId = keyId
+  }
   const existing = await getTelegramCreditOperation(tx, idempotencyKey)
   if (existing) {
-    // A retry uses the original allocation, even if the balance has since changed.
-    const legacyDebit = isSpend && existing.source_id === null && existing.stars_order_id === null
-      && sourceId !== null && idempotencyKey === readingCreditKey('spend', telegramId, sourceId)
-    assertCreditOperation(existing, telegramId, amount, type, legacyDebit ? null : sourceId, isSpend ? undefined : starsOrderId)
+    assertCreditOperation(existing, telegramId, amount, type, sourceId, starsOrderId)
     const balance = await getAvailableTelegramCreditBalance(tx, telegramId)
     return { balance, applied: false, starsOrderId: existing.stars_order_id }
   }
@@ -270,39 +344,40 @@ export async function hasTelegramCreditOperation(sql: TelegramSqlExecutor, idemp
 }
 
 export async function refundTelegramReading(sql: Sql, telegramId: string, readingId: string) {
-  return sql.begin((tx) => refundTelegramReadingInTransaction(tx, telegramId, readingId))
+  return sql.begin(async (tx) => {
+    readingId = requireReadingId(readingId)
+    await lockTelegramCreditUser(tx, telegramId)
+    const state = await lockReadingGenerationState(tx, telegramId, readingId)
+    if (state === 'processing' || state === 'failed') throw new TelegramReadingIdConflictError()
+    return refundTelegramReadingInTransaction(tx, telegramId, readingId)
+  })
 }
 
 export async function isTelegramReadingCompensated(sql: TelegramSqlExecutor, telegramId: string, readingId: string) {
-  const [result] = await sql`
-    SELECT 1 FROM telegram_credit_transactions
-    WHERE telegram_id = ${telegramId}
-      AND (idempotency_key = ${readingCreditKey('refund', telegramId, readingId)}
-        OR (idempotency_key = ${readingCreditKey('spend', telegramId, readingId)} AND compensation_skipped_at IS NOT NULL))
-  `
-  return Boolean(result)
+  const { debit, compensation } = await readReadingJournal(sql, telegramId, requireReadingId(readingId))
+  return Boolean(compensation || debit?.compensation_skipped_at)
 }
 
-export async function refundTelegramReadingInTransaction(tx: TransactionSql, telegramId: string, readingId: string) {
-  await lockTelegramCreditUser(tx, telegramId)
-  const [completed] = await tx`
-    SELECT reading_id FROM telegram_readings WHERE reading_id = ${readingId} AND telegram_id = ${telegramId}
+async function lockReadingGenerationState(tx: TransactionSql, telegramId: string, readingId: string) {
+  const [reading] = await tx<{ generation_state: string | null }[]>`
+    SELECT generation_state FROM telegram_readings
+    WHERE reading_id = ${readingId} AND telegram_id = ${telegramId} FOR UPDATE
   `
-  if (completed) return { refunded: false, completed: true }
+  return reading?.generation_state
+}
 
-  const spendKey = readingCreditKey('spend', telegramId, readingId)
-  const spend = await getTelegramCreditOperation(tx, spendKey)
+// A future managed attempt must pass its fenced transition to failed in this
+// same transaction. A processing row is never directly compensable here.
+export async function refundTelegramReadingInTransaction(tx: TransactionSql, telegramId: string, readingId: string) {
+  readingId = requireReadingId(readingId)
+  await lockTelegramCreditUser(tx, telegramId)
+  const state = await lockReadingGenerationState(tx, telegramId, readingId)
+  if (state === null || state === 'completed') return { refunded: false, completed: true }
+  if (state === 'processing') throw new TelegramReadingIdConflictError()
+
+  const { debit: spend, compensation } = await readReadingJournal(tx, telegramId, readingId)
   if (!spend) return { refunded: false, completed: false }
-  // Older debits can have a null source_id. Their stable key still identifies the reading.
-  assertCreditOperation(spend, telegramId, -1, 'free_credit_spend', spend.source_id === null ? null : readingId)
-
-  const refundKey = readingCreditKey('refund', telegramId, readingId)
-  const previousRefund = await getTelegramCreditOperation(tx, refundKey)
-  if (previousRefund) {
-    assertCreditOperation(previousRefund, telegramId, 1, 'generation_refund', readingId, spend.stars_order_id)
-    return { refunded: false, completed: false }
-  }
-  if (spend.compensation_skipped_at) return { refunded: false, completed: false }
+  if (compensation || spend.compensation_skipped_at) return { refunded: false, completed: false }
 
   if (spend.stars_order_id) {
     const [order] = await tx<{ status: string }[]>`
@@ -312,7 +387,7 @@ export async function refundTelegramReadingInTransaction(tx: TransactionSql, tel
     if (order?.status === 'refunded') {
       await tx`
         UPDATE telegram_credit_transactions SET compensation_skipped_at = NOW()
-        WHERE idempotency_key = ${spendKey}
+        WHERE idempotency_key = ${spend.idempotency_key}
       `
       return { refunded: false, completed: false }
     }
@@ -326,20 +401,24 @@ export async function refundTelegramReadingInTransaction(tx: TransactionSql, tel
     `
   }
 
-  await applyTelegramCreditInTransaction(tx, telegramId, 1, 'generation_refund', refundKey, readingId, spend.stars_order_id)
+  await applyTelegramCreditInTransaction(tx, telegramId, 1, 'generation_refund',
+    readingCreditKey('refund', telegramId, readingId), readingId, spend.stars_order_id)
   return { refunded: true, completed: false }
 }
 
 export async function getCompletedTelegramReading(sql: TelegramSqlExecutor, telegramId: string, readingId: string) {
+  readingId = requireReadingId(readingId)
   const [reading] = await sql<{ interpretation: string }[]>`
     SELECT interpretation FROM telegram_readings
     WHERE reading_id = ${readingId} AND telegram_id = ${telegramId}
       AND interpretation IS NOT NULL
+      AND (generation_state IS NULL OR generation_state = 'completed')
   `
   return reading?.interpretation
 }
 
 export async function isTelegramReadingIdOwnedByAnotherUser(sql: TelegramSqlExecutor, telegramId: string, readingId: string) {
+  readingId = requireReadingId(readingId)
   const [reading] = await sql<{ telegram_id: string }[]>`
     SELECT telegram_id FROM telegram_readings WHERE reading_id = ${readingId}
   `
@@ -351,25 +430,34 @@ export async function completeTelegramReading(sql: Sql, telegramId: string, read
 }
 
 export async function completeTelegramReadingInTransaction(tx: TransactionSql, telegramId: string, readingId: string, interpretation: string) {
-  await tx`SELECT telegram_id FROM telegram_users WHERE telegram_id = ${telegramId} FOR UPDATE`
+  readingId = requireReadingId(readingId)
+  await lockTelegramCreditUser(tx, telegramId)
   if (await isTelegramReadingCompensated(tx, telegramId, readingId)) throw new TelegramReadingRefundedError()
   const [created] = await tx<{ telegram_id: string }[]>`
-    INSERT INTO telegram_readings (reading_id, telegram_id, interpretation)
-    VALUES (${readingId}, ${telegramId}, ${interpretation})
+    INSERT INTO telegram_readings (reading_id, telegram_id, interpretation, generation_state, finalized_at)
+    VALUES (${readingId}, ${telegramId}, ${interpretation}, 'completed', clock_timestamp())
     ON CONFLICT (reading_id) DO NOTHING
     RETURNING telegram_id
   `
   if (!created) {
-    const [existing] = await tx<{ telegram_id: string }[]>`
-      SELECT telegram_id FROM telegram_readings WHERE reading_id = ${readingId}
+    const [existing] = await tx<{ telegram_id: string; generation_state: string | null }[]>`
+      SELECT telegram_id, generation_state FROM telegram_readings WHERE reading_id = ${readingId}
     `
     if (existing?.telegram_id !== telegramId) throw new TelegramReadingIdConflictError()
+    if (existing.generation_state === 'processing' || existing.generation_state === 'failed') {
+      throw new TelegramReadingIdConflictError()
+    }
     return { firstSuccessfulReading: false }
   }
 
+  return rewardFirstTelegramReadingInTransaction(tx, telegramId, readingId)
+}
+
+export async function rewardFirstTelegramReadingInTransaction(tx: TransactionSql, telegramId: string, readingId: string) {
   const [first] = await tx<{ reading_id: string }[]>`
     SELECT reading_id FROM telegram_readings
     WHERE telegram_id = ${telegramId}
+      AND (generation_state IS NULL OR generation_state = 'completed')
     ORDER BY completion_order
     LIMIT 1
     FOR UPDATE
@@ -406,6 +494,7 @@ export async function withTelegramReadingLock<T>(
   readingId: string,
   run: (tx: TransactionSql, signal: AbortSignal) => Promise<T>,
 ) {
+  readingId = requireReadingId(readingId)
   return sql.begin(async (tx) => {
     const lockKey = `telegram-reading:${telegramId}:${readingId}`
     const [lock] = await tx<{ acquired: boolean }[]>`

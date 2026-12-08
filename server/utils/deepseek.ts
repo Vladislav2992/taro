@@ -22,39 +22,50 @@ export const generateDeepSeekInterpretation = async (
   let model = 'unknown'
 
   try {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const payload = new TextEncoder().encode(JSON.stringify({
+      model: 'google/gemma-4-26b-a4b-it:free',
+      models: [
+        'google/gemma-4-31b-it:free',
+        'nvidia/nemotron-3.5-lightning:free',
+        'minimax/minimax-m3:free'
+      ],
+      messages: [
+        {
+          role: 'system',
+          content: 'Ты опытный таролог. Давай глубокие, но понятные интерпретации раскладов таро.'
+        },
+        {
+          role: 'user',
+          content: prompt
+        }
+      ],
+      stream: false,
+      max_tokens: 4096,
+      reasoning: { 'exclude': false },
+      temperature: 0.7
+    }))
+    // Undici can resend a replayable request body on HTTP 421.
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(payload)
+        controller.close()
+      },
+    })
+    const request = {
       method: 'POST',
+      redirect: 'error' as const,
+      duplex: 'half' as const,
       headers: {
         'Content-Type': 'application/json',
+        'Content-Length': String(payload.byteLength),
         'Authorization': `Bearer ${process.env.API_KEY || process.env.DEEPSEEK_API_KEY}`,
         'HTTP-Referer': 'https://taro-bice.vercel.app/',
         'X-Title': 'Tarot App'
       },
-      body: JSON.stringify({
-        // model: 'z-ai/glm-4.5-air:free',
-        model: 'google/gemma-4-26b-a4b-it:free',
-        models: [
-          'google/gemma-4-31b-it:free',
-          'nvidia/nemotron-3.5-lightning:free',
-          'minimax/minimax-m3:free'
-        ],
-        messages: [
-          {
-            role: 'system',
-            content: 'Ты опытный таролог. Давай глубокие, но понятные интерпретации раскладов таро.'
-          },
-          {
-            role: 'user',
-            content: prompt
-          }
-        ],
-        stream: false,
-        max_tokens: 4096,
-        reasoning: { 'exclude': false },
-        temperature: 0.7
-      }),
+      body,
       ...(requestSignal ? { signal: requestSignal } : {}),
-    })
+    }
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', request)
     requestDurationMs = Math.round(performance.now() - startedAt)
     status = response.status
 
