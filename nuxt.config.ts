@@ -17,7 +17,6 @@ export default defineNuxtConfig({
     telegramManagedGenerationEnabled: false,
     telegramReadingRecoveryScheduledEnabled: false,
     telegramReadingRecoveryScheduledSecret: '',
-    deepseekApiKey: process.env.DEEPSEEK_API_KEY,
     telegramBotToken: '',
     telegramBotUsername: '',
     telegramWebhookSecret: '',
@@ -32,7 +31,7 @@ export default defineNuxtConfig({
   },
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  modules: ['@nuxt/eslint', '@pinia/nuxt', '@nuxt/image', (_options, nuxt) => {
+  modules: ['@nuxt/eslint', '@pinia/nuxt', (_options, nuxt) => {
     if (!nuxt.options.dev || process.env.TARO_DEV_MOCK !== '1') return
     nuxt.options.devtools.enabled = false
     nuxt.options.vite.optimizeDeps ??= {}

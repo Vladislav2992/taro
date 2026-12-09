@@ -1,13 +1,9 @@
-import { validateTelegramInitData } from '../../utils/telegram-auth'
+import { getTelegramBotToken, validateTelegramInitData } from '../../utils/telegram-auth'
 import { useDatabase } from '../../utils/database'
 import { getAvailableTelegramCreditBalance } from '../../utils/telegram-credits'
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig(event)
-  const botToken = config.telegramBotToken || process.env.TELEGRAM_BOT_TOKEN
-  if (!botToken) {
-    throw createError({ statusCode: 503, statusMessage: 'Telegram authentication is not configured' })
-  }
+  const botToken = getTelegramBotToken(event)
 
   const body = await readBody<{ initData?: unknown }>(event)
   if (typeof body?.initData !== 'string') {

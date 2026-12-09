@@ -26,24 +26,17 @@ export const useInterpretation = () => {
         }
       })
       interpretation.value = data as string
-    } catch (err) {
-      console.error('Interpretation error:', err)
+    } catch {
       error.value = 'Ошибка при генерации интерпретации'
     } finally {
       isLoading.value = false
     }
   }
 
-  const resetInterpretation = () => {
-    interpretation.value = null
-    error.value = null
-  }
-
   return {
     isLoading,
     interpretation,
     error,
-    generateInterpretation,
-    resetInterpretation
+    generateInterpretation
   }
 }

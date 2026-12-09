@@ -77,7 +77,8 @@ export const generateDeepSeekInterpretation = async (
     const parseStartedAt = performance.now()
     const data = await response.json()
     responseBodyReadAndParseMs = Math.round(performance.now() - parseStartedAt)
-    model = typeof data.model === 'string' ? data.model : 'unknown'
+    model = typeof data.model === 'string' && /^[a-z0-9._:/-]{1,120}$/i.test(data.model)
+      ? data.model : 'unknown'
     const interpretation = data.choices?.[0]?.message?.content
 
     if (
@@ -87,7 +88,6 @@ export const generateDeepSeekInterpretation = async (
     ) {
       console.error('API Error: model returned an invalid interpretation', {
         model,
-        finishReason: data.choices?.[0]?.finish_reason
       })
       throw new Error('Model returned an invalid interpretation')
     }

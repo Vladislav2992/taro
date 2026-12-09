@@ -88,6 +88,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   )
   let attempts = 0
   const retryInitialization = () => {
+    if (telegram.initialized.value) return
     attempts += 1
     if (initializeTelegram()) {
       if (pollId !== undefined) window.clearInterval(pollId)

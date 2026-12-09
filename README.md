@@ -1,14 +1,22 @@
 # Taro
 
-Nuxt app for Tarot readings with a Telegram Mini App free-reading flow.
+Taro is a Nuxt 4 Telegram Mini App for Tarot readings. The client verifies
+account state through the Nitro API. The API verifies Telegram initData,
+stores credit and order changes in PostgreSQL, and uses OpenRouter for
+interpretations. The managed generation path reserves a credit in one
+transaction and finalizes in another. It calls the model between transactions.
+The same reading UUID is used to recover a saved result or close an expired
+attempt.
 
 ## Setup
 
-Make sure to install dependencies:
+Use Node.js 22 and install from the npm lockfile. Copy `.env.example` to
+`.env` when running against a local or isolated test service. The local mock
+can run without service credentials.
 
 ```bash
 # npm
-npm install
+npm ci
 
 # pnpm
 pnpm install
@@ -500,6 +508,22 @@ the diagnostic out of public HTTP routes.
 
 ## PostgreSQL integration tests
 
+For a local release check, run TypeScript, ESLint, a production build and the
+offline suites. Use an empty dotenv path when checking a production build
+locally without service credentials:
+
+```powershell
+npx nuxt typecheck --dotenv .env.release-check
+npx eslint .
+npm run build -- --preset=vercel --dotenv .env.release-check
+node --test tests/layout-catalog.test.mjs tests/taro-mock.test.mjs tests/telegram-auth.test.mjs tests/telegram-reading-client.test.mjs tests/telegram-reading-transport.test.mjs tests/telegram-stars.test.mjs tests/telegram-stars-client.test.mjs tests/telegram-stars-refunds.test.mjs tests/telegram-webhook.test.mjs
+```
+
+The typecheck requires `vue-tsc`. The transport test uses a loopback HTTP
+server. The checklist uses an unused dotenv filename so it can be run with
+service credentials absent from the shell. Repeat the focused Neon correctness
+suites from the rollout runbook on their explicitly allowlisted test branch.
+
 The referral/credit integration test must receive `TEST_DATABASE_URL` explicitly and also requires `TEST_DATABASE_ALLOWLIST`. It does not load `.env`. The allowlist is a comma-separated list of canonical `host/database` identities, for example:
 
 ```dotenv
@@ -536,13 +560,21 @@ public links. The spread catalog requires no environment variables.
 | --- | --- |
 | Required for Telegram Stars | `NUXT_DATABASE_URL`, `NUXT_TELEGRAM_BOT_TOKEN`, `NUXT_TELEGRAM_BOT_USERNAME`, `NUXT_TELEGRAM_WEBHOOK_SECRET`, `NUXT_STARS_PRICE_SINGLE`, `NUXT_STARS_PRICE_MEDIUM`, `NUXT_STARS_PRICE_LARGE` |
 | Required for interpretation | `DEEPSEEK_API_KEY` (alternatively `API_KEY`, which takes precedence) |
-| Optional | `NUXT_STARS_ORDER_TTL_MINUTES` (defaults to 30) |
+| Optional | `NUXT_STARS_ORDER_TTL_MINUTES` (defaults to 30), `NUXT_TELEGRAM_PAYMENT_SUPPORT` |
+| Operator routes | `NUXT_STARS_OPERATOR_TOKEN`, `NUXT_STARS_OPERATOR_LABEL` |
+| Generation rollout | `NUXT_TELEGRAM_READING_STARTS_ENABLED`, `NUXT_TELEGRAM_MANAGED_GENERATION_ENABLED` |
+| Automatic recovery | `NUXT_TELEGRAM_READING_RECOVERY_SCHEDULED_ENABLED` and a distinct `NUXT_TELEGRAM_READING_RECOVERY_SCHEDULED_SECRET` or `CRON_SECRET` |
 | Local development only | `NUXT_ENABLE_DEV_READING`, `TARO_DEV_MOCK` (set by the mock launcher) |
-| Integration tests only | `TEST_DATABASE_URL`, `TEST_DATABASE_ALLOWLIST`, optional `TARO_TEST_CHECKOUT_LATENCY`, `TARO_CHECKOUT_LATENCY_REPEATS`, `TARO_TEST_WEBHOOK_ONLY`, `TARO_TEST_WEBHOOK_SCENARIO` |
+| Integration tests only | `TEST_DATABASE_URL`, `TEST_DATABASE_ALLOWLIST`, optional `TARO_TEST_TRACE_PHASES`, `TARO_TEST_CHECKOUT_LATENCY`, `TARO_CHECKOUT_LATENCY_REPEATS`, `TARO_TEST_WEBHOOK_ONLY`, `TARO_TEST_WEBHOOK_SCENARIO`, `TARO_TEST_READING_SCENARIO`, `TARO_TEST_REFUNDS_ONLY`, and `DATABASE_URL_POOLED` for rejecting a known application target |
 | Compatibility aliases | `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` |
 
 The provider reads the OpenRouter credential directly from `API_KEY` or
 `DEEPSEEK_API_KEY`. `NUXT_DEEPSEEK_API_KEY` alone does not configure this call.
+
+The retired Preview variables `TARO_RESILIENCE_*` and
+`TARO_PREVIEW_PG_DIAGNOSTICS_*` have no role in the release build.
+The server publishes the bot link and the
+derived development-reading flag to the browser.
 
 1. Verify the test Neon database identity. Apply `telegram-users.sql`, then
    `20261009_telegram_referrals_credits.sql`, `20261202_telegram_stars_credits.sql`,

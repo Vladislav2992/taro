@@ -119,7 +119,7 @@ export function useTelegramStars() {
     || recentOrders.value.some((item) => item.orderId !== order.value?.orderId && pendingStatuses.has(item.status))))
 
   function trace(event: string, details: Record<string, string> = {}) {
-    console.debug('[stars checkout]', { event, ...details })
+    if (import.meta.dev) console.debug('[stars checkout]', { event, ...details })
   }
 
   function clearInvoice() {
@@ -214,10 +214,23 @@ export function useTelegramStars() {
         const recent = await request<StarsOrder[]>('/orders')
         recentOrders.value = recent
         const pending = recent.find((item) => pendingStatuses.has(item.status))
-        const current = attempt.value
-        const value = current?.orderId
-          ? recent.find((item) => item.orderId === current.orderId) ?? await request<StarsOrder>(`/orders/${encodeURIComponent(current.orderId)}`)
-          : current ? undefined : pending
+        let current = attempt.value
+        let value = current?.orderId ? recent.find((item) => item.orderId === current?.orderId) : undefined
+        if (current?.orderId && !value) {
+          try {
+            value = await request<StarsOrder>(`/orders/${encodeURIComponent(current.orderId)}`)
+          } catch (error) {
+            signal.throwIfAborted()
+            const response = error as { statusCode?: number; data?: { statusMessage?: string } } | null
+            const missing = response?.statusCode === 404 && response.data?.statusMessage === 'Telegram Stars order not found'
+            const invalid = response?.statusCode === 400 && response.data?.statusMessage === 'Invalid Stars order ID'
+            if (!missing && !invalid) throw error
+            save(null, userId)
+            order.value = null
+            current = null
+          }
+        }
+        if (!current) value = pending
         if (value) {
           if (!current) save({ packageId: value.packageId, orderId: value.orderId, invoiceOpened: true }, userId)
           await acceptOrder(value, signal)

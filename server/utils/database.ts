@@ -24,13 +24,12 @@ export function useDatabase() {
   return client
 }
 
-export function createTelegramCheckoutDatabase(databaseUrl: string, ssl?: 'verify-full') {
+function createTelegramCheckoutDatabase(databaseUrl: string) {
   return postgres(databaseUrl, {
     max: 1,
     idle_timeout: 20,
     connect_timeout: 2,
     prepare: false,
-    ...(ssl ? { ssl } : {}),
   })
 }
 

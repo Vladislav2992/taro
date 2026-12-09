@@ -181,7 +181,6 @@ export default defineEventHandler(async (event) => {
         if (refundResult.refunded || await isTelegramReadingCompensated(tx, user.id, readingId)) {
           console.error('Telegram free reading generation failed; credit disposition recorded', {
             readingId,
-            error: error instanceof Error ? error.message : String(error),
           })
           return { status: 'refunded', reason: 'generation_failed' }
         }

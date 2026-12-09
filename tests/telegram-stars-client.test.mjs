@@ -63,6 +63,22 @@ function setup(t, { fetchOrder, storage = new Map(), useSdk = true } = {}) {
   }
 }
 
+test('a confirmed missing stored order is removed without creating an invoice', async (t) => {
+  const key = 'taro:stars:123'
+  const storage = new Map([[key, JSON.stringify({ packageId: 'single', orderId: 'old-order' })]])
+  const fixture = setup(t, { storage })
+  fixture.setStatusFailure({ statusCode: 503 })
+  await fixture.open()
+  assert.ok(storage.has(key))
+  fixture.opened.value = false
+  await tick()
+  fixture.setStatusFailure({ statusCode: 404, data: { statusMessage: 'Telegram Stars order not found' } })
+  await fixture.open()
+  assert.equal(storage.has(key), false)
+  assert.equal(fixture.calls.some((call) => call.method === 'POST'), false)
+  assert.equal(fixture.invoice(), undefined)
+})
+
 test('catalog uses server prices and retry preserves the key after double click and lost response', async (t) => {
   let post = 0
   let reject

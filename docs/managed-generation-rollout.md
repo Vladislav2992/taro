@@ -4,6 +4,12 @@ The managed path reserves a canonical global reading UUID and one credit in a sh
 
 ## A. Preparation
 
+The release tree keeps the authenticated user, operator and scheduled recovery
+routes, alongside the Neon integration tests. Temporary resilience deployment
+settings belong only to the archived Preview branch. Compare the release
+branch against the current remote main before opening a pull request. Review
+dependency advisories before authorizing production deployment.
+
 1. Inventory the production alias, preview and production deployment URLs, webhook ingress, database role and every deployment that can reach the production database. Identify one compatible build that understands the three managed states, recovery and updated Stars eligibility. Record its exact deployment ID for rollback.
 2. Confirm the production database's backup/PITR retention and prove a restore into a separate branch. Record the restore point without restoring or rewriting the live database. Run `vercel inspect $env:TARO_DEPLOYMENT_URL --json` and record the serving function's `timeout`. The project default is under Settings → Functions, with overrides possible per function. The local Node 22 Vercel artifact has no explicit maxDuration. [Vercel function duration](https://vercel.com/docs/functions/configuring-functions/duration#maximum-duration-of-a-deployment)
 3. Run the isolated suite and a mobile Telegram WebView pass before cutover. Record cold and warm timings, checkout latency under load, the maximum expired backlog and recovery throughput. The stage probes report acquiring a connection, BEGIN, one SQL round trip and COMMIT separately. A direct Neon branch helps test the same SQL and lock behavior. Test the intended pooler endpoint and Vercel region separately before activation.
@@ -46,65 +52,11 @@ SELECT nspname FROM pg_namespace WHERE nspname ~ '^telegram_referral_test_[0-9a-
 COMMIT;
 ```
 
-### Temporary Vercel Preview diagnostic plan
+### Vercel and Neon diagnostics
 
-#### 1. Prepare the isolated database
+Use the focused Neon suites above for connection and lock baselines. For deployment smoke checks, use a protected Preview with an isolated database and test bot. Verify the effective function runtime, duration and region in Vercel. For Neon in AWS us-east-2, compare a colocated Preview in cle1. Correlate function timestamps with Neon pooler metrics and the application finalization and recovery logs. The previous one-shot DB route and crash harness are retired.
 
-Create a **new empty Neon project** in AWS `us-east-2` and a database named, for example, `taro_preview_mvp`. Use the direct owner connection in local `psql`. Run `CREATE ROLE taro_preview_probe LOGIN;` and set the password interactively with `\password taro_preview_probe`. Create the role through SQL so it has no `neon_superuser` membership. Run the setup with the direct owner URL held in the current shell.
-
-```powershell
-psql --dbname=$env:TARO_PREVIEW_OWNER_URL -X -v ON_ERROR_STOP=1 -f server/database/diagnostics/preview-probe-setup.sql
-if ($LASTEXITCODE -ne 0) { throw 'Fixture setup failed' }
-```
-
-The setup installs the existing application schema under `taro_preview_diagnostics` and grants the role access only to the required fixture objects. The role sets its search path for every PostgreSQL session behind the transaction pooler. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling#common-issues-with-set-statements)
-
-#### 2. Create a protected Vercel Preview
-
-Use a dedicated Vercel project with Deployment Protection enabled and access limited to the testers. Link the local checkout to this project with the Vercel CLI and verify the organization and project before uploading. Keep production DB URLs and all AI, Telegram bot, webhook and operator credentials out of this project. Add the following settings in **Preview** only, through the dashboard. Enable Vercel system environment variables so the function receives `VERCEL_ENV` and `VERCEL_REGION`.
-
-| Private Preview variable | Value |
-| --- | --- |
-| `TARO_PREVIEW_PG_DIAGNOSTICS_ENABLED` | `true` |
-| `TARO_PREVIEW_PG_DIAGNOSTICS_TOKEN` | Separate random Bearer token. In PowerShell 7, set the local value with `$env:TARO_PREVIEW_PG_DIAGNOSTICS_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` and enter the same value in Vercel |
-| `TEST_DATABASE_URL` | Pooled URL as `taro_preview_probe`, with just the `?sslmode=require` query parameter. The route verifies the TLS certificate and hostname |
-| `TEST_DATABASE_ALLOWLIST` | Exact host/database without `-pooler`, for example `ep-example.us-east-2.aws.neon.tech/taro_preview_mvp` |
-
-From the linked checkout, use these commands in PowerShell. Use the unique deployment URL returned by the CLI. Vercel `cle1` is Cleveland, AWS `us-east-2`. [Vercel regions](https://vercel.com/docs/regions) · [Vercel deploy](https://vercel.com/docs/cli/deploy)
-
-```powershell
-vercel deploy --regions cle1
-if ($LASTEXITCODE -ne 0) { throw 'Preview deployment failed' }
-$env:TARO_PREVIEW_URL = 'https://<unique-preview-deployment>.vercel.app'
-vercel inspect $env:TARO_PREVIEW_URL --json
-```
-
-In the deployment details find the Node function serving `/api/internal/preview/database-probe` and `/api/telegram/free-reading` (often the same Nitro catch-all). Record the deployment ID, region and actual function `timeout` in seconds. If CLI output omits it, inspect the function in the deployment dashboard. Before calling the probe, verify at least **65 seconds** for its 45-second work budget, up to 10 seconds for cleanup and platform overhead. For MVP generation, separately verify headroom for up to **105 seconds of AI**, cold start, reserve and confirmation, plus at least 5 seconds for finalization (or the measured finalization time if greater). Settings in a config file alone do not establish the deployed budget. [Vercel function duration](https://vercel.com/docs/functions/configuring-functions/duration) · [Vercel inspect](https://vercel.com/docs/cli/inspect)
-
-#### 3. Run once and evaluate
-
-For a Neon scale-to-zero measurement, wait until the isolated compute is suspended and avoid opening it first from a client or dashboard query. Otherwise, `cold_connection` measures a fresh client connection to an already running compute. `warm_connection` measures reuse by the same client. Checkout uses its own fresh connection after the first phases, when Neon is already awake. The optional automation bypass secret is the separate Vercel Deployment Protection credential. [Vercel protection bypass](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
-
-```powershell
-$base = $env:TARO_PREVIEW_URL.TrimEnd('/')
-$headers = @{ Authorization = "Bearer $env:TARO_PREVIEW_PG_DIAGNOSTICS_TOKEN" }
-if ($env:TARO_VERCEL_PROTECTION_BYPASS) {
-  $headers['x-vercel-protection-bypass'] = $env:TARO_VERCEL_PROTECTION_BYPASS
-}
-$result = Invoke-RestMethod -Method Post -Uri "$base/api/internal/preview/database-probe" -Headers $headers -TimeoutSec 75
-$result | Select-Object ok, region, durationMs, queueSize, queueRecovered, cleanup
-$result.samples | Format-Table phase, ms, ok, code
-```
-
-Success requires `ok=true`, `region=cle1`, `queueRecovered=5` and `cleanup=complete`. Check `checkout_production_budget` below 4,000 ms, replay with one debit, persisted result after simulated loss of COMMIT acknowledgment, confirmed compensation, and the five-item batch within its 8,000 ms budget. The batch exercises the same recovery logic as the scheduled handler. Scheduler invocation, cadence and real AI duration remain separate release checks. One sample per scenario does not establish a latency percentile.
-
-The route returns 404 when disabled or outside Preview, 401 for invalid authorization, and 503 for a rejected diagnostic configuration. A completed HTTP request can return `ok=false`; use its phase and code. Each fixture can be claimed once. After a timeout with no response, or `cleanup=manual_required`, discard the dedicated project/branch and use a newly prepared fixture if another run is required. A Vercel termination can prevent in-process cleanup.
-
-**Blocks MVP:** incorrect debit, result, compensation or recovery state, checkout over its existing budget, insufficient deployed duration for generation, or unverified scheduler invocation if automatic recovery is enabled for launch. Missing Preview evidence leaves the relevant check open. **Can wait:** slower successful cold or warm connections with headroom, higher concurrency, throughput beyond a small queue and infrastructure changes for growth.
-
-#### 4. Remove the probe
-
-Disable the flag, remove all four Preview variables and revoke the probe role and any dedicated ingress bypass credentials. Remove the old Preview deployment or verify it has been made inaccessible, because updating Preview variables only affects new deployments. Delete the isolated Neon project after saving sanitized timings. Remove the temporary route, utilities, setup and gate tests before promoting a build, and verify the route returns 404.
+Before a release, disable the resilience-recover schedule on the archived Preview branch, remove its branch-scoped variables and delete the old test deployments once evidence is retained. Keep the regular authenticated scheduled recovery route and configure a separate schedule only when approved.
 
 The main PostgreSQL connection timeout is 10 seconds. The checkout connection timeout is 2 seconds and its wall budget is 4 seconds. Checkout SQL uses 1.8 seconds per statement and a 0.9-second lock timeout. Expiry recovery uses 1 second per statement and a 0.4-second lock timeout. The managed start and success transactions still rely on the connection, database and function budgets. Validate the function duration against the AI cap plus measured cold startup, reserve and finish overhead and the finalization margin. A quick local query does not establish that a five-second margin covers a cold Neon connection or lock contention.
 
@@ -132,6 +84,12 @@ Vercel Schedules is beta. Its Hobby plan allows one run every 15 minutes, while 
 ## C. Migrate and compare
 
 The first five files describe the existing baseline. On an established database, verify that baseline first and apply only missing, approved files.
+
+If the baseline through Stars refunds is already present, the release changes
+to verify and apply, in order, are files 6, 7 and 8 below. If all three are
+already recorded and their post-migration diagnostics pass, skip DDL. Determine
+this from authorized migration records and schema checks in the intended
+environment.
 
 1. `server/database/telegram-users.sql`
 2. `server/database/migrations/20261009_telegram_referrals_credits.sql`
