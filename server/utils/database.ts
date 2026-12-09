@@ -1,5 +1,5 @@
 import postgres from 'postgres'
-import { isResilienceBuild, verifyResilienceDatabase } from './vercel-resilience'
+import { isResilienceBuild, logResilienceDatabaseRejection, verifyResilienceDatabase } from './vercel-resilience'
 
 let client: ReturnType<typeof postgres> | undefined
 let checkoutClient: ReturnType<typeof postgres> | undefined
@@ -8,6 +8,7 @@ function requireDatabaseUrl() {
   const { databaseUrl: configuredUrl } = useRuntimeConfig()
   const databaseUrl = configuredUrl || process.env.DATABASE_URL
   if (!databaseUrl) {
+    if (isResilienceBuild) logResilienceDatabaseRejection(['MISSING_EFFECTIVE_DATABASE_URL'])
     throw createError({ statusCode: 503, statusMessage: 'Database is not configured' })
   }
   if (isResilienceBuild) verifyResilienceDatabase(databaseUrl)

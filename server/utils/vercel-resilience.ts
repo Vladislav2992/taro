@@ -20,20 +20,53 @@ export function resilienceSettings(env = process.env) {
   return { stage, telegramId, readingId, scheduler: env.TARO_RESILIENCE_SCHEDULER === 'true' }
 }
 
+export function logResilienceDatabaseRejection(reasons: string[], env = process.env) {
+  if (env.VERCEL === '1' && env.VERCEL_ENV === 'preview') {
+    console.warn('taro_resilience_database_rejected', { reasons })
+  }
+}
+
 export function verifyResilienceDatabase(databaseUrl: string, env = process.env) {
   resilienceSettings(env)
+  const reasons: string[] = []
+  let url: URL | undefined
   try {
-    const url = new URL(databaseUrl)
-    const identity = `${url.hostname.replace(/-pooler(?=\.)/, '')}${url.pathname}`
-    if (['postgres:', 'postgresql:'].includes(url.protocol)
-      && /^ep-[a-z0-9-]+-pooler\.(?:[a-z0-9-]+\.)?us-east-2\.aws\.neon\.tech$/.test(url.hostname)
-      && /^\/taro_resilience_[a-z0-9_]+$/.test(url.pathname)
-      && url.username === 'taro_resilience' && url.password && !url.hash
-      && (!url.port || url.port === '5432') && !url.search
-      && identity === env.TARO_RESILIENCE_DB_IDENTITY) return
+    url = new URL(databaseUrl)
   } catch {
-    // The rejection below never exposes the connection string.
+    reasons.push('INVALID_DATABASE_URL')
   }
+  if (url) {
+    if (!['postgres:', 'postgresql:'].includes(url.protocol)) reasons.push('INVALID_PROTOCOL')
+    if (!/^ep-[a-z0-9-]+-pooler\.(?:[a-z0-9-]+\.)?us-east-2\.aws\.neon\.tech$/.test(url.hostname)) {
+      reasons.push(/^ep-[a-z0-9-]+-pooler\.(?:[a-z0-9-]+\.)?[a-z]{2}-[a-z]+-\d+\.[a-z0-9-]+\.neon\.tech$/.test(url.hostname)
+        ? 'INVALID_NEON_REGION_OR_PROVIDER'
+        : 'INVALID_POOLED_NEON_HOSTNAME')
+    }
+    if (!/^\/taro_resilience_[a-z0-9_]+$/.test(url.pathname)) reasons.push('INVALID_DATABASE_NAME')
+    if (url.username !== 'taro_resilience') reasons.push('INVALID_DATABASE_ROLE')
+    if (!url.password) reasons.push('MISSING_DATABASE_PASSWORD')
+    if (url.hash) reasons.push('URL_FRAGMENT_PRESENT')
+    if (url.port && url.port !== '5432') reasons.push('INVALID_DATABASE_PORT')
+    if (url.search) reasons.push('URL_QUERY_PRESENT')
+  }
+
+  const allowed = env.TARO_RESILIENCE_DB_IDENTITY
+  if (!allowed) {
+    reasons.push('MISSING_TARO_RESILIENCE_DB_IDENTITY')
+  } else if (url) {
+    const host = url.hostname.replace(/-pooler(?=\.)/, '')
+    if (host + url.pathname !== allowed) {
+      const separator = allowed.indexOf('/')
+      if (separator <= 0 || separator === allowed.length - 1 || allowed.indexOf('/', separator + 1) !== -1) {
+        reasons.push('INVALID_TARO_RESILIENCE_DB_IDENTITY_FORMAT')
+      } else {
+        if (host !== allowed.slice(0, separator)) reasons.push('ALLOWLIST_HOSTNAME_MISMATCH')
+        if (url.pathname !== allowed.slice(separator)) reasons.push('ALLOWLIST_DATABASE_MISMATCH')
+      }
+    }
+  }
+  if (!reasons.length) return
+  logResilienceDatabaseRejection(reasons, env)
   throw createError({ statusCode: 503, statusMessage: 'Resilience database target rejected' })
 }
 
