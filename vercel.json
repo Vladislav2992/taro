@@ -1,0 +1,9 @@
+{
+  "schedules": {
+    "resilience-recover": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/internal/readings/recover",
+      "requestMethod": "POST"
+    }
+  }
+}
