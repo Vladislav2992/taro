@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { H3Event } from 'h3'
+import { isResilienceBuild } from './vercel-resilience'
 
 const MAX_AUTH_AGE_SECONDS = 60 * 60
 const MAX_FUTURE_SKEW_SECONDS = 60
@@ -66,8 +67,32 @@ export function validateTelegramInitData(initData: string, botToken: string): Ve
   return { id: normalizedId }
 }
 
+export function logTelegramAuthConfig(source: 'auth' | 'bot_token', runtimeToken: unknown) {
+  const env = process.env
+  if (!isResilienceBuild || env.VERCEL !== '1' || env.VERCEL_ENV !== 'preview') return
+
+  const presence = (key: string) => ({
+    present: Object.hasOwn(env, key),
+    nonEmpty: Boolean(env[key]),
+  })
+  console.info('taro_resilience_telegram_auth_config', {
+    source,
+    NUXT_TELEGRAM_BOT_TOKEN: presence('NUXT_TELEGRAM_BOT_TOKEN'),
+    TELEGRAM_BOT_TOKEN: presence('TELEGRAM_BOT_TOKEN'),
+    NITRO_TELEGRAM_BOT_TOKEN: presence('NITRO_TELEGRAM_BOT_TOKEN'),
+    runtimeConfigTelegramBotTokenNonEmpty: Boolean(runtimeToken),
+    VERCEL_ENV: env.VERCEL_ENV,
+    VERCEL_GIT_COMMIT_REF: env.VERCEL_GIT_COMMIT_REF ?? null,
+    VERCEL_GIT_COMMIT_SHA: env.VERCEL_GIT_COMMIT_SHA ?? null,
+    VERCEL_URL: env.VERCEL_URL ?? null,
+    resilienceBuild: isResilienceBuild,
+    TARO_RESILIENCE_BUILD: presence('TARO_RESILIENCE_BUILD'),
+  })
+}
+
 export function getTelegramBotToken(event: H3Event): string {
   const config = useRuntimeConfig(event)
+  logTelegramAuthConfig('bot_token', config.telegramBotToken)
   const botToken = config.telegramBotToken || process.env.TELEGRAM_BOT_TOKEN
   if (!botToken) {
     throw createError({ statusCode: 503, statusMessage: 'Telegram authentication is not configured' })
