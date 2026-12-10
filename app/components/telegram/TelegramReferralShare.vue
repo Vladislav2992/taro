@@ -1,4 +1,6 @@
 <script setup lang="ts">
+defineProps<{ borderless?: boolean }>()
+
 const telegram = useTelegram()
 const actionMessage = ref('')
 const showManualLink = ref(false)
@@ -88,7 +90,7 @@ const shareReferralLink = async () => {
   <section
     v-if="telegram.isTelegram.value && telegram.user.value"
     :aria-labelledby="titleId"
-    class="rounded-2xl border border-white/20 bg-white/5 p-3.5"
+    class="rounded-2xl bg-white/5 p-3.5"
   >
     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <h2 :id="titleId" class="referral-title">Пригласите друга</h2>

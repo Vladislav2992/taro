@@ -1,0 +1,8 @@
+BEGIN;
+
+ALTER TABLE telegram_readings
+  ADD COLUMN IF NOT EXISTS spread_id TEXT,
+  ADD COLUMN IF NOT EXISTS spread_name TEXT,
+  ADD COLUMN IF NOT EXISTS cards JSONB;
+
+COMMIT;

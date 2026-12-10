@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { createError } from 'h3'
 import type { Sql } from 'postgres'
+import { starsHistoryPageSize, starsOrderIdPattern } from '../../shared/types/telegram-stars-history'
+import type { StarsHistoryOrder, StarsHistoryPage } from '../../shared/types/telegram-stars-history'
 import type { StarsInvoiceRequest } from './telegram-bot-api'
 import { getStarsOrderTtlMinutes, getStarsPackageDetails, getStarsPackages } from './telegram-stars-packages'
 import type { StarsCatalogConfig, StarsPackageId } from './telegram-stars-packages'
@@ -65,7 +67,7 @@ async function findOrderById(sql: Sql, telegramId: string, orderId: string) {
 }
 
 export async function getStarsOrder(sql: Sql, telegramId: string, orderId: string | undefined) {
-  if (!orderId || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(orderId)) {
+  if (!orderId || !starsOrderIdPattern.test(orderId)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid Stars order ID' })
   }
   return serializeOrder(await findOrderById(sql, telegramId, orderId))
@@ -80,6 +82,28 @@ export async function listStarsOrders(sql: Sql, telegramId: string) {
     LIMIT 25
   `
   return orders.map(serializeOrder)
+}
+
+export async function listStarsOrderHistory(sql: Sql, telegramId: string, cursor: string | undefined): Promise<StarsHistoryPage> {
+  const rows = await sql<(Omit<StarsHistoryOrder, 'createdAt'> & { createdAt: Date })[]>`
+    SELECT order_id AS "orderId", credits, amount_xtr AS "amountXtr", created_at AS "createdAt", status
+    FROM telegram_stars_orders
+    WHERE telegram_id = ${telegramId}
+      AND status <> 'expired'
+      AND (status <> 'pending' OR expires_at > statement_timestamp())
+      ${cursor ? sql`
+        AND (created_at, order_id) < (
+          SELECT created_at, order_id FROM telegram_stars_orders
+          WHERE telegram_id = ${telegramId} AND order_id = ${cursor}
+        )
+      ` : sql``}
+    ORDER BY created_at DESC, order_id DESC
+    LIMIT ${starsHistoryPageSize + 1}
+  `
+  const items = rows.slice(0, starsHistoryPageSize).map(({ createdAt, ...order }) => ({
+    ...order, createdAt: createdAt.toISOString(),
+  }))
+  return { items, nextCursor: rows.length > items.length ? items.at(-1)!.orderId : null }
 }
 
 async function findOrderByRequest(sql: Sql, telegramId: string, requestKey: string) {

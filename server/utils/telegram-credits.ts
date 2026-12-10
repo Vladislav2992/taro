@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Sql, TransactionSql } from 'postgres'
+import type { SavedReadingMetadata } from '../../shared/types/saved-telegram-reading'
 
 export type TelegramSqlExecutor = Sql | TransactionSql
 
@@ -429,13 +430,17 @@ export async function completeTelegramReading(sql: Sql, telegramId: string, read
   return sql.begin((tx) => completeTelegramReadingInTransaction(tx, telegramId, readingId, interpretation))
 }
 
-export async function completeTelegramReadingInTransaction(tx: TransactionSql, telegramId: string, readingId: string, interpretation: string) {
+export async function completeTelegramReadingInTransaction(
+  tx: TransactionSql, telegramId: string, readingId: string, interpretation: string, metadata?: SavedReadingMetadata,
+) {
   readingId = requireReadingId(readingId)
   await lockTelegramCreditUser(tx, telegramId)
   if (await isTelegramReadingCompensated(tx, telegramId, readingId)) throw new TelegramReadingRefundedError()
   const [created] = await tx<{ telegram_id: string }[]>`
-    INSERT INTO telegram_readings (reading_id, telegram_id, interpretation, generation_state, finalized_at)
-    VALUES (${readingId}, ${telegramId}, ${interpretation}, 'completed', clock_timestamp())
+    INSERT INTO telegram_readings (reading_id, telegram_id, interpretation, generation_state, finalized_at
+      ${metadata ? tx`, spread_id, spread_name, cards` : tx``})
+    VALUES (${readingId}, ${telegramId}, ${interpretation}, 'completed', clock_timestamp()
+      ${metadata ? tx`, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
     ON CONFLICT (reading_id) DO NOTHING
     RETURNING telegram_id
   `

@@ -12,8 +12,13 @@ const canOpenLastReading = computed(() => {
 </script>
 
 <template>
+  <template v-if="telegram.initialized.value">
+    <NuxtLink to="/account" class="absolute right-0">
+      <TelegramUserPhoto :with-name="false" />
+    </NuxtLink>
+  </template>
   <StartSpread />
-  <NuxtLink v-if="canOpenLastReading" to="/result" class="app-button mx-auto mt-4">
+  <NuxtLink v-if="canOpenLastReading" to="/result" class="app-button mx-auto mb-4">
     Открыть последний расклад
   </NuxtLink>
   <ClientOnly>

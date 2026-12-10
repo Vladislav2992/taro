@@ -14,6 +14,62 @@ const packages = '/api/telegram/stars/packages'
 const settings = { ...initialMockSettings, delay: 0 }
 const recover = (id) => [`/api/telegram/readings/${id}/recover`, { method: 'POST' }]
 
+test('purchase history mock paginates fixtures and reflects real mock checkout changes', async () => {
+  const { backend, advance } = fixture()
+  const history = `${orders}?view=history`
+  assert.deepEqual(await backend.request(history), { items: [], nextCursor: null })
+  backend.configure({ ...settings, purchaseHistory: 'fixtures' }, 1)
+  const first = await backend.request(history)
+  const second = await backend.request(`${history}&cursor=${first.nextCursor}`)
+  const third = await backend.request(`${history}&cursor=${second.nextCursor}`)
+  assert.deepEqual([first.items.length, second.items.length, third.items.length], [10, 10, 3])
+  assert.deepEqual(new Set(first.items.map((entry) => entry.status)),
+    new Set(['paid', 'pending', 'checkout_approved', 'refund_pending', 'refunded']))
+  backend.configure({ ...settings, purchaseHistory: 'error' }, 1)
+  await assert.rejects(backend.request(history), { statusCode: 503 })
+  assert.deepEqual(await backend.request(orders), [])
+  backend.configure(settings, 1)
+  const order = await backend.request(orders, { method: 'POST', body: { packageId: 'single', requestKey: 'history-order' } })
+  assert.equal((await backend.request(history)).items[0].status, 'pending')
+  assert.equal(backend.confirmInvoice(order.invoiceUrl), 'paid')
+  assert.equal((await backend.request(history)).items[0].status, 'checkout_approved')
+  advance(1)
+  const paid = (await backend.request(history)).items[0]
+  assert.equal(paid.orderId, order.orderId)
+  assert.equal(paid.status, 'paid')
+  assert.equal((await backend.request(auth)).freeReadingsBalance, 2)
+  backend.configure({ ...settings, payment: 'expired' }, 2)
+  await backend.request(orders, { method: 'POST', body: { packageId: 'single', requestKey: 'expired-order' } })
+  assert.deepEqual((await backend.request(history)).items, [paid])
+})
+
+test('Dev Mock serves empty, paginated, detail and failed history responses', async () => {
+  const { backend } = fixture()
+  const endpoint = '/api/telegram/readings'
+  assert.deepEqual(await backend.request(endpoint), { items: [], nextCursor: null })
+  backend.configure({ ...settings, history: 'fixtures' }, 1)
+  const first = await backend.request(endpoint)
+  const second = await backend.request(`${endpoint}?cursor=${first.nextCursor}`)
+  const third = await backend.request(`${endpoint}?cursor=${second.nextCursor}`)
+  assert.equal(new Set([...first.items, ...second.items, ...third.items].map(({ readingId }) => readingId)).size, 23)
+  assert.deepEqual([first.items.length, second.items.length, third.items.length], [10, 10, 3])
+  assert.equal(third.nextCursor, null)
+  const path = `${endpoint}/${first.items[0].readingId}`
+  assert.equal(first.items[0].spreadName, 'Три карты')
+  assert.deepEqual(Object.keys(first.items[0]).sort(), ['createdAt', 'readingId', 'spreadId', 'spreadName'])
+  const saved = await backend.request(path)
+  assert.match(saved.interpretation, /Тестовая интерпретация №1/)
+  assert.deepEqual(saved.cards.map((card) => [card.cardId, card.position, card.isReversed]),
+    [[0, 1, false], [1, 2, true], [2, 3, false]])
+  assert.equal((await backend.request(`${endpoint}/${first.items[1].readingId}`)).cards, null)
+  backend.configure({ ...settings, history: 'error' }, 1)
+  await assert.rejects(backend.request(endpoint), { statusCode: 503 })
+  await assert.rejects(backend.request(path), { statusCode: 503 })
+  backend.configure({ ...settings, history: 'empty' }, 1)
+  assert.deepEqual(await backend.request(endpoint), { items: [], nextCursor: null })
+  await assert.rejects(backend.request(path), { statusCode: 404 })
+})
+
 function fixture() {
   const values = new Map([['spread', 'real-draft']])
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }

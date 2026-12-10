@@ -1,4 +1,5 @@
 import type { ICard, ICardLayout } from '~~/shared/types'
+import { snapshotReadingMetadata } from '../../../shared/utils/saved-reading-metadata'
 import { generateDeepSeekInterpretation } from '../../utils/deepseek'
 import { useDatabase } from '../../utils/database'
 import { requireTelegramUser } from '../../utils/telegram-auth'
@@ -103,13 +104,14 @@ export default defineEventHandler(async (event) => {
   if (!selection) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid spread or card selection' })
   }
+  const metadata = snapshotReadingMetadata(selection.layout, selection.cards)
 
   if (config.telegramManagedGenerationEnabled === true) {
     let outcome: Awaited<ReturnType<typeof runTelegramReadingAttempt>>
     try {
       outcome = await runTelegramReadingAttempt(sql, user.id, readingId, (timeoutMs) =>
         generateDeepSeekInterpretation(selection.cards, selection.layout,
-          typeof body.question === 'string' ? body.question : 'Что означает этот расклад?', { timeoutMs }))
+          typeof body.question === 'string' ? body.question : 'Что означает этот расклад?', { timeoutMs }), metadata)
     } catch (error) {
       return rethrowManagedReadingError(error, 'run_managed_attempt', readingId)
     }
@@ -193,7 +195,7 @@ export default defineEventHandler(async (event) => {
 
       finalizationStartedAt = performance.now()
       try {
-        await completeTelegramReadingInTransaction(tx, user.id, readingId, interpretation)
+        await completeTelegramReadingInTransaction(tx, user.id, readingId, interpretation, metadata)
       } catch (error) {
         if (error instanceof TelegramReadingRefundedError) {
           return { status: 'refunded', reason: 'already_refunded' }

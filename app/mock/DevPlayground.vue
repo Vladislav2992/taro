@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mockBackend, mockInvoice } from './session'
+import { mockBackend, mockBackButtonVisible, mockInvoice, mockTelegramBackButton } from './session'
 import { mockPrefix } from './backend'
 import type { MockInvoiceStatus, MockRefundOutcome, MockSettings } from './backend'
 import { taroStorage } from '../utils/taro-client'
@@ -30,6 +30,12 @@ const selectors: { key: keyof Omit<MockSettings, 'delay'>; title: string; option
     ['status-error', 'Проверка статуса недоступна'], ['saved', 'Сохранённый результат'],
   ] },
   { key: 'network', title: 'Сеть', options: [['ok', 'Работает'], ['error', 'Ошибка запросов']] },
+  { key: 'history', title: 'История раскладов', options: [
+    ['saved', 'Сохранённые в mock'], ['empty', 'Пусто'], ['fixtures', '23 тестовых расклада'], ['error', 'Ошибка загрузки'],
+  ] },
+  { key: 'purchaseHistory', title: 'История покупок', options: [
+    ['saved', 'Покупки в mock'], ['empty', 'Пусто'], ['fixtures', '23 тестовых заказа'], ['error', 'Ошибка загрузки'],
+  ] },
 ]
 
 function toggle() {
@@ -138,6 +144,14 @@ function expireReading() {
     </div>
   </aside>
   <Teleport to="body">
+    <button
+      v-if="mockBackButtonVisible && !mockInvoice"
+      type="button"
+      class="app-button fixed top-3 right-3 z-[60] bg-[#433a40]"
+      @click="mockTelegramBackButton.press"
+    >
+      Telegram Back
+    </button>
     <div v-if="mockInvoice" class="mock-invoice">
       <UiAppModal labelledby="mock-invoice-title" @close="finish('cancelled')">
         <h2 id="mock-invoice-title" class="mb-3 font-semibold">Тестовый счёт</h2>
