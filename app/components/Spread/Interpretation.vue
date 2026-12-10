@@ -17,6 +17,7 @@ const html = computed(() => renderReadingMarkdown(props.content))
 <style lang="sass">
 .interpretation
     overflow-wrap: anywhere
+    opacity: .8
     hr
         height: 12px !important
         color: transparent
@@ -24,6 +25,10 @@ const html = computed(() => renderReadingMarkdown(props.content))
     ul,
     ol
         margin-bottom: 12px
-    h3, h4 
+    h2, h3, h4 
         margin-bottom: 15px
+        text-transform: uppercase
+        font-size: 1.2rem
+    strong
+        font-weight: 700
 </style>
