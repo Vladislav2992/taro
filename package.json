@@ -2,6 +2,9 @@
   "name": "nuxt-app",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=22.22.3 <23"
+  },
   "scripts": {
     "build": "nuxt build",
     "test:telegram-referrals": "node --experimental-strip-types --test tests/telegram-referrals.test.mjs",
@@ -31,21 +34,23 @@
   "dependencies": {
     "@nuxt/eslint": "^1.9.0",
     "@pinia/nuxt": "^0.11.2",
-    "@tailwindcss/vite": "^4.1.12",
+    "@tailwindcss/vite": "4.3.5",
     "eslint": "^9.34.0",
-    "markdown-it": "^14.1.0",
-    "nuxt": "^4.0.3",
+    "markdown-it": "14.3.3",
+    "nuxt": "4.7.1",
     "pinia": "^3.0.3",
     "postgres": "^3.4.9",
     "sass": "^1.91.0",
-    "sharp": "^0.34.4",
-    "tailwindcss": "^4.1.12",
-    "vue": "^3.5.20",
-    "vue-router": "^4.5.1"
+    "tailwindcss": "4.3.5",
+    "vue": "3.5.47",
+    "vue-router": "5.6.1"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^24.8.1",
-    "nitropack": "^2.12.4"
+    "nitropack": "2.14.0",
+    "sharp": "0.35.6",
+    "typescript": "5.9.3",
+    "vue-tsc": "3.4.1"
   }
 }

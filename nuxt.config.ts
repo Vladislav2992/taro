@@ -30,10 +30,9 @@ export default defineNuxtConfig({
     databaseUrl: '',
   },
   compatibilityDate: '2025-07-15',
-  devtools: { enabled: true },
+  devtools: { enabled: false },
   modules: ['@nuxt/eslint', '@pinia/nuxt', (_options, nuxt) => {
     if (!nuxt.options.dev || process.env.TARO_DEV_MOCK !== '1') return
-    nuxt.options.devtools.enabled = false
     nuxt.options.vite.optimizeDeps ??= {}
     nuxt.options.vite.optimizeDeps.include ??= []
     nuxt.options.vite.optimizeDeps.include.push('markdown-it')

@@ -10,7 +10,8 @@ attempt.
 
 ## Setup
 
-Use Node.js 22 and install from the npm lockfile. Copy `.env.example` to
+Use Node.js 22 LTS, version 22.22.3 or newer within the 22.x line, and install
+from the npm lockfile. Nuxt DevTools is disabled. Copy `.env.example` to
 `.env` when running against a local or isolated test service. The local mock
 can run without service credentials.
 
@@ -519,7 +520,7 @@ npm run build -- --preset=vercel --dotenv .env.release-check
 node --test tests/layout-catalog.test.mjs tests/taro-mock.test.mjs tests/telegram-auth.test.mjs tests/telegram-reading-client.test.mjs tests/telegram-reading-transport.test.mjs tests/telegram-stars.test.mjs tests/telegram-stars-client.test.mjs tests/telegram-stars-refunds.test.mjs tests/telegram-webhook.test.mjs
 ```
 
-The typecheck requires `vue-tsc`. The transport test uses a loopback HTTP
+The typecheck uses the project's local TypeScript and `vue-tsc`. The transport test uses a loopback HTTP
 server. The checklist uses an unused dotenv filename so it can be run with
 service credentials absent from the shell. Repeat the focused Neon correctness
 suites from the rollout runbook on their explicitly allowlisted test branch.
@@ -549,8 +550,9 @@ and referral migration first.
 
 ## Vercel Preview checklist
 
-Use the Nuxt framework preset with the Node.js runtime. Local checks use Node
-22. Select the same major version in Preview. See the [supported Vercel Node.js
+Use the Nuxt framework preset with the Node.js runtime. Select Node.js 22.x
+in Preview and confirm the deployment build logs show 22.22.3 or newer.
+Vercel selects the minor and patch within the major. See the [supported Vercel Node.js
 versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
 Configure Preview variables for a dedicated bot and Neon branch.
 The variables below are read by the server, with the bot username also used in

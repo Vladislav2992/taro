@@ -160,7 +160,7 @@ export async function testStarsWebhookPersistence(db, databaseUrl, schema, t, cl
       { kind: 'refunded_payment', reason: 'refund_requires_reconciliation', charge_id: 'webhook-charge', order_id: orderId },
     ])
   })
-  await load()
+  await t.test('checkout throughput under a saturated pool', load)
 }
 
 async function testLockedCheckout(db, query, approveCheckout, processUpdate, dependencies, mark, log) {

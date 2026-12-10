@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import MarkdownIt from 'markdown-it'
+import { renderReadingMarkdown } from '../../utils/reading-markdown'
 
 interface IInterpretationProps {
   content: string
 }
 const props = defineProps<IInterpretationProps>()
 
-const md = new MarkdownIt({ html: false })
-const html = computed(() => md.render(props.content))
+const html = computed(() => renderReadingMarkdown(props.content))
 </script>
 
 <template>
