@@ -177,7 +177,7 @@ async function finalize(sql: Sql, key: ReadingKey, transition: Transition): Prom
         const outcome = await attemptOutcome(tx, key, written)
         return expiry && outcome.status === 'refunded' ? { ...outcome, transitioned: true as const } : outcome
       } catch (error) {
-        logFinalizationFailure(transition.kind, phase, error, phaseStarted, timings)
+        logFinalizationFailure(readingId, transition.kind, phase, error, phaseStarted, timings)
         move('rollback')
         throw error
       } finally {
@@ -185,17 +185,33 @@ async function finalize(sql: Sql, key: ReadingKey, transition: Transition): Prom
       }
     })
   } catch (error) {
-    logFinalizationFailure(transition.kind, phase, error, phaseStarted, timings)
+    logFinalizationFailure(readingId, transition.kind, phase, error, phaseStarted, timings)
     throw error
   }
 }
 
-function logFinalizationFailure(kind: Transition['kind'], phase: string, error: unknown, started: number,
-  timings?: Record<string, number>) {
-  const candidate = error as { code?: unknown; name?: unknown } | null
+function databaseErrorFields(error: unknown) {
+  const candidate = error as { code?: unknown; name?: unknown; constraint_name?: unknown } | null
   const safe = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_]{1,40}$/.test(value) ? value : undefined
+  const code = safe(candidate?.code)
+  const isPostgresError = candidate?.name === 'PostgresError'
+  return {
+    type: safe(candidate?.name) ?? 'Unknown',
+    code,
+    sqlstate: isPostgresError && code && /^[0-9A-Z]{5}$/.test(code) ? code : undefined,
+    constraint: isPostgresError && typeof candidate.constraint_name === 'string'
+      && /^[A-Za-z0-9_]{1,63}$/.test(candidate.constraint_name) ? candidate.constraint_name : undefined,
+  }
+}
+
+export function logTelegramReadingDatabaseFailure(phase: string, readingId: string, error: unknown) {
+  console.error('Telegram reading database operation failed', { phase, readingId, ...databaseErrorFields(error) })
+}
+
+function logFinalizationFailure(readingId: string, kind: Transition['kind'], phase: string, error: unknown, started: number,
+  timings?: Record<string, number>) {
   console.warn('telegram_reading_finalize_error', {
-    kind, phase, code: safe(candidate?.code), type: safe(candidate?.name),
+    readingId, kind, phase, ...databaseErrorFields(error),
     elapsedMs: Math.round(performance.now() - started), timings,
   })
 }
@@ -215,7 +231,7 @@ async function finalizeWithConfirmation(sql: Sql, key: ReadingKey, transition: T
       phase = 'confirmation_retry'
       return await finalize(sql, key, transition)
     } catch (error) {
-      logFinalizationFailure(transition.kind, phase, error, started)
+      logFinalizationFailure(key.readingId, transition.kind, phase, error, started)
       throw new TelegramReadingUnavailableError({ cause: new AggregateError([firstError, error], 'Reading finalization attempts failed') })
     }
   }
@@ -245,12 +261,14 @@ export async function runTelegramReadingAttempt(sql: Sql, telegramId: string, id
   } catch (error) {
     if (error instanceof TelegramCreditBalanceError || error instanceof TelegramReadingIdConflictError
       || error instanceof TelegramCreditIdempotencyConflictError || error instanceof TelegramLegacyReadingPendingError) throw error
+    logTelegramReadingDatabaseFailure('reserve_attempt', key.readingId, error)
   }
 
   let budget: number
   try {
     budget = await ownedLeaseBudget(sql, key)
-  } catch {
+  } catch (error) {
+    logTelegramReadingDatabaseFailure('verify_owned_lease', key.readingId, error)
     throw new TelegramReadingUnavailableError()
   }
   if (budget <= 0) {

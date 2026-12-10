@@ -5,6 +5,7 @@ import { requireTelegramUser } from '../../utils/telegram-auth'
 import { resolveReadingSelection } from '../../utils/reading-catalog'
 import {
   getTelegramReadingOutcome,
+  logTelegramReadingDatabaseFailure,
   runTelegramReadingAttempt,
   TELEGRAM_READING_AI_TIMEOUT_MS,
   TelegramLegacyReadingPendingError,
@@ -40,7 +41,7 @@ function rethrowReadingConflict(error: unknown) {
   }
 }
 
-function rethrowManagedReadingError(error: unknown): never {
+function rethrowManagedReadingError(error: unknown, phase: string, readingId: string): never {
   rethrowReadingConflict(error)
   if (error instanceof TelegramCreditBalanceError) {
     throw createError({ statusCode: 409, statusMessage: 'No free readings remain',
@@ -50,7 +51,7 @@ function rethrowManagedReadingError(error: unknown): never {
     throw createError({ statusCode: 503, statusMessage: 'Previous reading requires reconciliation',
       data: { readingState: 'legacy_pending' } })
   }
-  if (!(error instanceof TelegramReadingUnavailableError)) console.error('Telegram reading database operation failed')
+  if (!(error instanceof TelegramReadingUnavailableError)) logTelegramReadingDatabaseFailure(phase, readingId, error)
   throw createError({ statusCode: 503, statusMessage: 'Reading outcome could not be confirmed' })
 }
 
@@ -83,11 +84,13 @@ export default defineEventHandler(async (event) => {
   }
 
   let stored: Awaited<ReturnType<typeof getTelegramReadingOutcome>>
+  let lookupPhase = 'update_last_activity'
   try {
     await sql`UPDATE telegram_users SET last_activity_at = NOW() WHERE telegram_id = ${user.id}`
+    lookupPhase = 'read_existing_outcome'
     stored = await getTelegramReadingOutcome(sql, user.id, readingId)
   } catch (error) {
-    rethrowManagedReadingError(error)
+    rethrowManagedReadingError(error, lookupPhase, readingId)
   }
   if (stored) return respond(stored)
 
@@ -108,7 +111,7 @@ export default defineEventHandler(async (event) => {
         generateDeepSeekInterpretation(selection.cards, selection.layout,
           typeof body.question === 'string' ? body.question : 'Что означает этот расклад?', { timeoutMs }))
     } catch (error) {
-      return rethrowManagedReadingError(error)
+      return rethrowManagedReadingError(error, 'run_managed_attempt', readingId)
     }
     return respond(outcome)
   }
