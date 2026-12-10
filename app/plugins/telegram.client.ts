@@ -57,6 +57,10 @@ export default defineNuxtPlugin((nuxtApp) => {
             return
           }
           const path = router.currentRoute.value.path
+          if (/^\/account\/readings\/[^/]+/.test(path)) {
+            void router.push({ path: '/account', query: { tab: 'readings' } })
+            return
+          }
           if (path === '/result') {
             const owner = telegram.user.value?.id
             const id = owner && readTelegramReadingDraft(taroStorage(), owner)?.layout.id

@@ -5,12 +5,12 @@ import type { ICard, ICardLayout } from '~~/shared/types'
 import { findLayout } from '~~/shared/data/layout-catalog'
 import type { TelegramReadingDraft } from '../utils/telegram-reading-draft'
 import { useTelegramResultReading } from '../composables/useTelegramResultReading'
+import { resultCardsFromSelection } from '../utils/reading-result-cards'
 
 const { isLoading, interpretation, error: devReadingError, generateInterpretation } = useInterpretation()
 const { setSelectedCard, setCurrentSpread, resetSelectedCards } = useCurrentSpreadStore()
 const { selectedCardsList, currentSpread } = storeToRefs(useCurrentSpreadStore())
-const { showCardDescription, closeCardDescription } = useCardDatailsModalStore()
-const { cardDetails, selectedCardPosition } = storeToRefs(useCardDatailsModalStore())
+const resultCards = computed(() => resultCardsFromSelection(selectedCardsList.value, currentSpread.value))
 
 const devReadingEnabled = useState<boolean>('dev-reading-enabled')
 const miniAppUrl = useState<string>('telegram-mini-app-url')
@@ -20,11 +20,6 @@ const resultError = ref<string | null>(null)
 
 const telegram = useTelegram()
 const starsModal = useTelegramStarsModal()
-
-const selectedCardPositionValue = computed((): string => {
-  if (typeof selectedCardPosition.value !== 'number' || !currentSpread.value) return ''
-  return currentSpread.value?.positions?.[selectedCardPosition.value]?.label ?? ''
-})
 
 const getInterpretation = async () => {
   if (!selectedCardsList?.value || !currentSpread?.value) return
@@ -89,58 +84,55 @@ onMounted(async () => {
 </script>
 
 <template>
-  <SpreadPlaygroundArea
-    :selected-cards="selectedCardsList"
+  <SpreadReadingResult
+    :cards="resultCards"
     :spread="currentSpread"
-    @card-click="showCardDescription"
-  />
-  <UiTextPreloader
-    v-if="!interpretation && (!hasMounted || isLoading || reading.busy.value || telegram.accountLoading.value)"
-    :message="reading.loadingMessage.value || undefined"
-  />
-  <p v-else-if="reading.message.value || resultError" class="mt-5 text-center" role="status">{{ reading.message.value || resultError }}</p>
-  <p v-else-if="telegram.isTelegram.value && telegram.authError.value" class="mt-5 text-center" role="alert">
-    {{ telegram.authError.value }}
-  </p>
-  <div v-else-if="canOpenMiniApp" class="mt-5 text-center">
-    <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
-    <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
-  </div>
-  <div v-if="telegram.user.value && !reading.busy.value && !reading.ready.value" class="mt-3 flex flex-wrap justify-center gap-2">
-    <button v-if="reading.canVerify.value" type="button" class="app-button" @click="reading.verify">Проверить результат</button>
-    <button
-      v-if="reading.canRetry.value" :disabled="(telegram.balance.value ?? 0) < 1"
-      type="button" class="app-button app-button--primary" @click="reading.retry"
-    >Попробовать снова</button>
-    <button
-      v-if="reading.canContinue.value && (telegram.balance.value ?? 0) > 0"
-      type="button" class="app-button app-button--primary" @click="reading.continueReading"
-    >Начать генерацию за 1 кредит</button>
-    <button
-      v-if="(reading.canRetry.value || reading.canContinue.value) && telegram.balance.value === 0"
-      type="button" class="app-button" @click="starsModal = true"
-    >Пополнить баланс</button>
-    <NuxtLink to="/" class="app-button">К раскладам</NuxtLink>
-  </div>
-  <SpreadInterpretation v-if="interpretation" :content="interpretation" />
-  <div v-if="interpretation" class="text-center">
-    <NuxtLink to="/" class="flex items-center gap-3 justify-center opacity-50 hover:opacity-100 transition-opacity">
-      <UiIconArrow class="rotate-180" />
-      К раскладам
-    </NuxtLink>
-  </div>
-  <TelegramCreditBalance v-if="reading.ready.value" class="mt-6" />
-  <TelegramReferralShare
-    v-if="reading.ready.value && interpretation && telegram.isTelegram.value && telegram.user.value"
-    class="mx-auto mt-4 w-full max-w-md"
-  />
+    :interpretation="interpretation"
+    show-empty-board
+  >
+    <template #status>
+      <UiTextPreloader
+        v-if="!interpretation && (!hasMounted || isLoading || reading.busy.value || telegram.accountLoading.value)"
+        :message="reading.loadingMessage.value || undefined"
+      />
+      <p v-else-if="reading.message.value || resultError" class="mt-5 text-center" role="status">{{ reading.message.value || resultError }}</p>
+      <p v-else-if="telegram.isTelegram.value && telegram.authError.value" class="mt-5 text-center" role="alert">
+        {{ telegram.authError.value }}
+      </p>
+      <div v-else-if="canOpenMiniApp" class="mt-5 text-center">
+        <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
+        <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
+      </div>
+      <div v-if="telegram.user.value && !reading.busy.value && !reading.ready.value" class="mt-3 flex flex-wrap justify-center gap-2">
+        <button v-if="reading.canVerify.value" type="button" class="app-button" @click="reading.verify">Проверить результат</button>
+        <button
+          v-if="reading.canRetry.value" :disabled="(telegram.balance.value ?? 0) < 1"
+          type="button" class="app-button app-button--primary" @click="reading.retry"
+        >Попробовать снова</button>
+        <button
+          v-if="reading.canContinue.value && (telegram.balance.value ?? 0) > 0"
+          type="button" class="app-button app-button--primary" @click="reading.continueReading"
+        >Начать генерацию за 1 кредит</button>
+        <button
+          v-if="(reading.canRetry.value || reading.canContinue.value) && telegram.balance.value === 0"
+          type="button" class="app-button" @click="starsModal = true"
+        >Пополнить баланс</button>
+        <NuxtLink to="/" class="app-button">К раскладам</NuxtLink>
+      </div>
+    </template>
+    <template #footer>
+      <div v-if="interpretation" class="text-center">
+        <NuxtLink to="/" class="flex items-center gap-3 justify-center opacity-50 hover:opacity-100 transition-opacity">
+          <UiIconArrow class="rotate-180" />
+          К раскладам
+        </NuxtLink>
+      </div>
+      <TelegramCreditBalance v-if="reading.ready.value" class="mt-6" />
+      <TelegramReferralShare
+        v-if="reading.ready.value && interpretation && telegram.isTelegram.value && telegram.user.value"
+        class="mx-auto mt-4 w-full max-w-md"
+      />
 
-  <Transition name="modal">
-    <UiCardModal
-      v-if="cardDetails"
-      :card="cardDetails"
-      :position-value="selectedCardPositionValue"
-      @close="closeCardDescription"
-    />
-  </Transition>
+    </template>
+  </SpreadReadingResult>
 </template>

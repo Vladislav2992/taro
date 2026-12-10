@@ -3,7 +3,7 @@ import type { ICard, ICardLayout } from '~~/shared/types'
 
 interface IPlaygroundProps {
     spread: ICardLayout | null
-    selectedCards: ICard[]
+    selectedCards: readonly (ICard | null)[]
 }
 
 defineProps<IPlaygroundProps>()
@@ -21,9 +21,9 @@ const cardsDetails = (card: ICard, index: number) => {
       class="relative w-full max-w-4xl h-[45vh] border border-dashed rounded-xl"
     >
       <template v-if="spread">
+      <template v-for="(card, i) in selectedCards" :key="card?.id ?? `empty-${i}`">
       <UiCardItem
-        v-for="(card, i) in selectedCards"
-        :key="card.id"
+        v-if="card"
         :card="card"      
         revealed
         :class="[
@@ -37,6 +37,7 @@ const cardsDetails = (card: ICard, index: number) => {
         }"
         @action="cardsDetails(card, i)"
       />
+      </template>
 
       <div
         v-for="n in spread.cardsCount"
@@ -56,7 +57,8 @@ const cardsDetails = (card: ICard, index: number) => {
 
 <style lang="sass" scoped>
 .thumb
-    width: clamp(50px, 15vw, 80px)
-.shadow 
+  width: clamp(50px, 15vw, 80px)
+
+.shadow
   box-shadow: -4px 4px 4px rgba(0,0,0, .1)
 </style>

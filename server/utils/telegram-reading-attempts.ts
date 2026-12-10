@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Sql, TransactionSql } from 'postgres'
+import type { SavedReadingMetadata } from '../../shared/types/saved-telegram-reading'
 import {
   applyTelegramCreditInTransaction,
   getAvailableTelegramCreditBalance,
@@ -70,7 +71,7 @@ export async function getTelegramReadingOutcome(sql: Sql, telegramId: string, id
   return row ? attemptOutcome(sql, key, row) : undefined
 }
 
-async function reserveAttempt(sql: Sql, key: ReadingOwner) {
+async function reserveAttempt(sql: Sql, key: ReadingOwner, metadata?: SavedReadingMetadata) {
   const { telegramId, readingId, token } = key
   return sql.begin(async (tx) => {
     await lockTelegramCreditUser(tx, telegramId)
@@ -86,8 +87,10 @@ async function reserveAttempt(sql: Sql, key: ReadingOwner) {
     }
 
     const [claimed] = await tx`
-      INSERT INTO telegram_readings (reading_id, telegram_id, generation_state, generation_owner, lease_expires_at)
-      VALUES (${readingId}, ${telegramId}, 'processing', ${token}, clock_timestamp() + ${LEASE_SECONDS} * interval '1 second')
+      INSERT INTO telegram_readings (reading_id, telegram_id, generation_state, generation_owner, lease_expires_at
+        ${metadata ? tx`, spread_id, spread_name, cards` : tx``})
+      VALUES (${readingId}, ${telegramId}, 'processing', ${token}, clock_timestamp() + ${LEASE_SECONDS} * interval '1 second'
+        ${metadata ? tx`, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
       ON CONFLICT (reading_id) DO NOTHING
       RETURNING reading_id
     `
@@ -251,11 +254,11 @@ export function failTelegramReadingAttempt(sql: Sql, telegramId: string, id: str
 }
 
 export async function runTelegramReadingAttempt(sql: Sql, telegramId: string, id: string,
-  generate: (timeoutMs: number) => Promise<string>) {
+  generate: (timeoutMs: number) => Promise<string>, metadata?: SavedReadingMetadata) {
   const key = { telegramId, readingId: requireReadingId(id), token: randomUUID() }
   let acknowledged = false
   try {
-    const snapshot = await reserveAttempt(sql, key)
+    const snapshot = await reserveAttempt(sql, key, metadata)
     if (snapshot) return snapshot
     acknowledged = true
   } catch (error) {

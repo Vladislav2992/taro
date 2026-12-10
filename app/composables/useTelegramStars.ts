@@ -44,6 +44,10 @@ export function useTelegramStarsModal() {
   return useState('telegram-stars-modal-open', () => false)
 }
 
+export function useTelegramStarsHistoryState() {
+  return useState('telegram-stars-history', () => ({ revision: 0, requestedOrderId: null as string | null }))
+}
+
 function loadAttempt(owner: string): StarsAttempt | null {
   try {
     const value = JSON.parse(taroStorage().getItem(storageKey(owner)) ?? 'null')
@@ -79,6 +83,7 @@ function delay(ms: number, signal: AbortSignal) {
 export function useTelegramStars() {
   const telegram = useTelegram()
   const opened = useTelegramStarsModal()
+  const history = useTelegramStarsHistoryState()
   const packages = ref<StarsPackage[]>([])
   const recentOrders = ref<StarsOrder[]>([])
   const choosingPackage = ref(false)
@@ -186,15 +191,20 @@ export function useTelegramStars() {
     balancePending.value = !refreshed
   }
 
-  async function acceptOrder(value: StarsOrder, signal: AbortSignal) {
+  async function acceptOrder(value: StarsOrder, signal: AbortSignal, updateBalance = true) {
+    if (recentOrders.value.find((item) => item.orderId === value.orderId)?.status !== value.status) {
+      history.value.revision++
+    }
     order.value = value
     recentOrders.value = [value, ...recentOrders.value.filter((item) => item.orderId !== value.orderId)]
     trace('server_status', { orderId: value.orderId, status: value.status })
-    if (hasNewFinancialStatus(value)) {
+    const changed = hasNewFinancialStatus(value)
+    if (changed) {
       delayed.value = false
       balancePending.value = true
-      await refreshBalance(signal)
+      if (updateBalance) await refreshBalance(signal)
     }
+    return changed
   }
 
   function restore() {
@@ -212,6 +222,9 @@ export function useTelegramStars() {
       }
       try {
         const recent = await request<StarsOrder[]>('/orders')
+        if (recent.some((item) => recentOrders.value.find((previous) => previous.orderId === item.orderId)?.status !== item.status)) {
+          history.value.revision++
+        }
         recentOrders.value = recent
         const pending = recent.find((item) => pendingStatuses.has(item.status))
         let current = attempt.value
@@ -230,13 +243,21 @@ export function useTelegramStars() {
             current = null
           }
         }
-        if (!current) value = pending
+        const requested = history.value.requestedOrderId
+        if (requested && current?.orderId !== requested && (!current || current.orderId)) {
+          value = recent.find((item) => item.orderId === requested)
+            ?? await request<StarsOrder>(`/orders/${encodeURIComponent(requested)}`)
+          current = null
+        }
+        history.value.requestedOrderId = null
+        if (!current && !value) value = pending
+        let balanceChanged = false
         if (value) {
           if (!current) save({ packageId: value.packageId, orderId: value.orderId, invoiceOpened: true }, userId)
-          await acceptOrder(value, signal)
+          balanceChanged = await acceptOrder(value, signal, false)
         }
         const updated = recent.filter((item) => item.orderId !== value?.orderId).filter(hasNewFinancialStatus)
-        if (updated.length) {
+        if (balanceChanged || updated.length) {
           balancePending.value = true
           await refreshBalance(signal)
         }
@@ -368,18 +389,6 @@ export function useTelegramStars() {
     separatePurchase.value = false
   }
 
-  function reviewOrder(value: StarsOrder) {
-    if (phase.value || invoiceOpen.value || !owner.value || value.orderId === order.value?.orderId) return
-    save({ packageId: value.packageId, orderId: value.orderId, invoiceOpened: true }, owner.value)
-    order.value = value
-    hint.value = null
-    error.value = ''
-    delayed.value = false
-    choosingPackage.value = false
-    separatePurchase.value = false
-    void checkStatus()
-  }
-
   watch([owner, telegram.initData], ([userId]) => {
     stop()
     clearInvoice()
@@ -405,7 +414,10 @@ export function useTelegramStars() {
     choosingPackage.value = false
     separatePurchase.value = false
     if (visible) void restore()
-    else flushInvoiceCheck()
+    else {
+      history.value.requestedOrderId = null
+      flushInvoiceCheck()
+    }
   }, { flush: 'sync' })
   onScopeDispose(() => {
     clearInvoice()
@@ -415,7 +427,7 @@ export function useTelegramStars() {
   return {
     opened, owner, packages, order, attempt, phase, catalogError, restoreError, error, hint, delayed,
     balancePending, canStart, canResume, canReset, needsWarning, restore, checkStatus, purchase,
-    recentOrders, choosingPackage, separatePurchase, invoiceOpen, choosePackage, reviewOrder,
+    recentOrders, choosingPackage, separatePurchase, invoiceOpen, choosePackage,
     retryBalance: () => run('balance', ({ signal }) => refreshBalance(signal)),
   }
 }

@@ -11,6 +11,7 @@ const pending = { packageId: 'single', orderId: 'fixture-order', credits: 1, amo
 
 function setup(t, { fetchOrder, storage = new Map(), useSdk = true } = {}) {
   const opened = ref(false)
+  const history = ref({ revision: 0, requestedOrderId: null })
   const telegram = { user: ref({ id: '123' }), balance: ref(0), isTelegram: ref(true), initData: ref('fixture-a') }
   const calls = []
   let invoice
@@ -21,7 +22,7 @@ function setup(t, { fetchOrder, storage = new Map(), useSdk = true } = {}) {
   telegram.refreshAccount = () => refresh()
   const globals = {
     useTelegram: () => telegram,
-    useState: () => opened,
+    useState: (key) => key === 'telegram-stars-history' ? history : opened,
     localStorage: {
       getItem: (key) => storage.get(key),
       setItem: (key, value) => storage.set(key, value),
@@ -53,7 +54,7 @@ function setup(t, { fetchOrder, storage = new Map(), useSdk = true } = {}) {
     }
   })
   return {
-    telegram, opened, calls, flow, storage,
+    telegram, opened, calls, flow, storage, history,
     setStatus: (value) => { status = value },
     setStatusFailure: (value) => { statusFailure = value },
     setRecent: (value) => { recent = value },
@@ -77,6 +78,27 @@ test('a confirmed missing stored order is removed without creating an invoice', 
   assert.equal(storage.has(key), false)
   assert.equal(fixture.calls.some((call) => call.method === 'POST'), false)
   assert.equal(fixture.invoice(), undefined)
+})
+
+test('opening a history order checks that existing order without creating or opening another invoice', async (t) => {
+  const fixture = setup(t)
+  fixture.history.value.requestedOrderId = pending.orderId
+  fixture.setStatus(pending)
+  await fixture.open()
+  assert.equal(fixture.flow.order.value.orderId, pending.orderId)
+  assert.equal(fixture.flow.canResume.value, false)
+  assert.equal(fixture.history.value.requestedOrderId, null)
+  assert.equal(fixture.invoice(), undefined)
+  assert.ok(fixture.calls.some((call) => call.route === `/orders/${pending.orderId}`))
+  assert.ok(fixture.calls.every((call) => call.method !== 'POST'))
+
+  const revision = fixture.history.value.revision
+  let refreshes = 0
+  fixture.setRefresh(async () => { refreshes++; return true })
+  fixture.setStatus({ ...pending, status: 'paid' })
+  await fixture.flow.checkStatus()
+  assert.equal(fixture.history.value.revision, revision + 1)
+  assert.equal(refreshes, 1)
 })
 
 test('catalog uses server prices and retry preserves the key after double click and lost response', async (t) => {

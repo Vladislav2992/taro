@@ -1,10 +1,17 @@
 import type { ICard } from '../../shared/types'
 import { findLayout } from '../../shared/data/layout-catalog'
+import { savedReadingsPageSize } from '../../shared/types/saved-telegram-reading'
+import type { SavedReadingMetadata, SavedTelegramReading, SavedTelegramReadingPage } from '../../shared/types/saved-telegram-reading'
+import { snapshotReadingMetadata } from '../../shared/utils/saved-reading-metadata'
+import { starsHistoryPageSize, starsOrderIdPattern } from '../../shared/types/telegram-stars-history'
+import type { StarsHistoryPage } from '../../shared/types/telegram-stars-history'
+import deck from '../stores/cards.json'
 import { interpretation } from './fixtures'
 
 export const mockPrefix = 'taro:mock:'
 export const initialMockSettings = {
-  auth: 'ok', referral: 'active', prices: 'test', payment: 'paid', reading: 'normal', network: 'ok', delay: 180,
+  auth: 'ok', referral: 'active', prices: 'test', payment: 'paid', reading: 'normal', history: 'saved',
+  purchaseHistory: 'saved', network: 'ok', delay: 180,
 }
 export type MockSettings = typeof initialMockSettings
 export type MockInvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending'
@@ -18,6 +25,7 @@ interface MockOrder {
   amountXtr: number
   currency: 'XTR'
   status: OrderStatus
+  createdAt?: string
   expiresAt: string
   settleAt?: number
   remaining?: number
@@ -28,6 +36,8 @@ interface MockState {
   balance: number
   orders: MockOrder[]
   readings: Record<string, string>
+  readingDates: Record<string, string>
+  readingMetadata: Record<string, SavedReadingMetadata>
   attempts: Record<string, MockReading>
 }
 
@@ -62,13 +72,59 @@ function pause(ms: number, signal?: AbortSignal) {
 }
 
 export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>, now = Date.now) {
-  const fresh = (): MockState => ({ settings: { ...initialMockSettings }, balance: 1, orders: [], readings: {}, attempts: {} })
+  const fresh = (): MockState => ({
+    settings: { ...initialMockSettings }, balance: 1, orders: [], readings: {}, readingDates: {}, readingMetadata: {}, attempts: {},
+  })
   let state = fresh()
   try {
     const saved = JSON.parse(storage.getItem(`${mockPrefix}state`) ?? 'null') as MockState | null
-    if (saved?.settings && Array.isArray(saved.orders) && saved.readings) state = { ...saved, attempts: saved.attempts ?? {} }
+    if (saved?.settings && Array.isArray(saved.orders) && saved.readings) {
+      state = {
+        ...saved,
+        settings: { ...initialMockSettings, ...saved.settings },
+        readingDates: saved.readingDates ?? {},
+        readingMetadata: saved.readingMetadata ?? {},
+        attempts: saved.attempts ?? {},
+      }
+    }
   } catch { /* Start with new fixtures if saved mock data cannot be read. */ }
   const save = () => storage.setItem(`${mockPrefix}state`, JSON.stringify(state))
+  const legacyMetadata = { spreadId: null, spreadName: null, cards: null }
+  const fixtureMetadata = snapshotReadingMetadata(findLayout('three_cards')!,
+    deck.slice(0, 3).map((card, index) => ({ id: card.id, isReversed: index === 1 })))
+  const historyFixtures = Array.from({ length: 23 }, (_, index): SavedTelegramReading => ({
+    readingId: `454ca636-482b-400d-b24c-${String(index + 1).padStart(12, '0')}`,
+    createdAt: new Date(now() - index * 86_400_000).toISOString(),
+    interpretation: `## Тестовая интерпретация №${index + 1}\n\nВспомните, что помогло вам принять последнее важное решение. Какой из этих шагов можно повторить сегодня?`,
+    ...(index % 2 === 0 ? fixtureMetadata : legacyMetadata),
+  }))
+
+  function readHistory(readingId: string | undefined, query: URLSearchParams): SavedTelegramReading | SavedTelegramReadingPage {
+    if (state.settings.history === 'error') fail(503)
+    const cursor = query.get('cursor')?.toLowerCase()
+    const id = (readingId ?? cursor)?.toLowerCase()
+    if ((readingId === undefined && query.getAll('cursor').length > 1)
+      || (id !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id))) fail(400)
+
+    const saved = state.settings.history === 'empty' ? [] : state.settings.history === 'fixtures' ? historyFixtures :
+      Object.entries(state.readings).map(([readingId, interpretation]) => ({
+        readingId, interpretation, createdAt: state.readingDates[readingId] ?? null,
+        ...(state.readingMetadata[readingId] ?? legacyMetadata),
+      })).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || b.readingId.localeCompare(a.readingId))
+
+    if (readingId !== undefined) {
+      const reading = saved.find((entry) => entry.readingId === id)
+      if (!reading) fail(404)
+      return reading
+    }
+    const index = cursor ? saved.findIndex((entry) => entry.readingId === cursor) : -1
+    if (cursor && index === -1) return { items: [], nextCursor: null }
+    const page = saved.slice(index + 1, index + 1 + savedReadingsPageSize)
+    return {
+      items: page.map(({ readingId, createdAt, spreadId, spreadName }) => ({ readingId, createdAt, spreadId, spreadName })),
+      nextCursor: index + 1 + page.length < saved.length ? page.at(-1)!.readingId : null,
+    }
+  }
   const available = () => state.balance - state.orders.reduce((reserved, order) =>
     reserved + (order.status === 'refund_pending' ? (order.remaining ?? 0) : 0), 0)
   function finalizeRefund(order: MockOrder) {
@@ -83,6 +139,36 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     description: ['Для одного вопроса', 'Для нескольких перспектив', 'Для регулярной практики'][i],
     credits: [1, 3, 10][i]!, amountXtr: state.settings.prices === 'commercial' ? [150, 390, 990][i]! : 1, currency: 'XTR',
   }))
+  const purchaseFixtures = Array.from({ length: 23 }, (_, index): MockOrder => ({
+    orderId: `9bc9bec0-bec2-4f6d-8888-${String(index + 1).padStart(12, '0')}`,
+    requestKey: `history-fixture-${index}`,
+    packageId: 'medium',
+    credits: 3,
+    amountXtr: 110,
+    currency: 'XTR',
+    status: (['paid', 'pending', 'checkout_approved', 'refund_pending', 'refunded'] as const)[index % 5]!,
+    createdAt: new Date(now() - (index + 1) * 86_400_000).toISOString(),
+    expiresAt: new Date(now() + 30 * 60_000).toISOString(),
+  }))
+  const orderDate = (order: Pick<MockOrder, 'createdAt' | 'expiresAt'>) =>
+    order.createdAt ?? new Date(Date.parse(order.expiresAt) - 30 * 60_000).toISOString()
+  function readPurchaseHistory(query: URLSearchParams): StarsHistoryPage {
+    if (state.settings.purchaseHistory === 'error') fail(503)
+    const cursor = query.get('cursor')?.toLowerCase()
+    if (query.getAll('cursor').length > 1 || (cursor !== undefined && !starsOrderIdPattern.test(cursor))) fail(400)
+    const orders = state.settings.purchaseHistory === 'empty' ? [] : [
+      ...state.orders, ...(state.settings.purchaseHistory === 'fixtures' ? purchaseFixtures : []),
+    ].sort((left, right) => orderDate(right).localeCompare(orderDate(left)) || right.orderId.localeCompare(left.orderId))
+    const index = cursor ? orders.findIndex((order) => order.orderId === cursor) : -1
+    if (cursor && index === -1) return { items: [], nextCursor: null }
+    const visible = orders.slice(index + 1).flatMap((order) => {
+      const { orderId, credits, amountXtr, status } = order
+      if (status === 'expired' || (status === 'pending' && Date.parse(order.expiresAt) <= now())) return []
+      return [{ orderId, credits, amountXtr, status, createdAt: orderDate(order) }]
+    })
+    const items = visible.slice(0, starsHistoryPageSize)
+    return { items, nextCursor: visible.length > items.length ? items.at(-1)!.orderId : null }
+  }
   function settle() {
     let changed = false
     for (const order of state.orders) {
@@ -102,7 +188,7 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     if (changed) save()
   }
   const publicOrder = ({ requestKey: _key, settleAt: _time, remaining: _remaining, refundAt: _refundAt, ...order }: MockOrder) => ({
-    ...order, invoiceUrl: order.status === 'pending' ? `https://t.me/$mock-${order.orderId}` : null,
+    ...order, createdAt: orderDate(order), invoiceUrl: order.status === 'pending' ? `https://t.me/$mock-${order.orderId}` : null,
   })
   function closeReading(attempt: MockReading, reason: NonNullable<MockReading['failed']>) {
     if (attempt.failed) return
@@ -158,6 +244,11 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     await pause(state.settings.delay, input?.signal)
     input?.signal?.throwIfAborted()
     if (state.settings.network === 'error') fail(503)
+    const history = /^\/api\/telegram\/readings(?:\/([^/?]+))?(?:\?(.*))?$/.exec(path)
+    if (history && input?.method !== 'POST') {
+      if (state.settings.auth !== 'ok') fail(state.settings.auth === 'none' ? 401 : 503)
+      return readHistory(history[1], new URLSearchParams(history[2]))
+    }
     settle()
     if (state.settings.auth !== 'ok') fail(state.settings.auth === 'none' ? 401 : 503)
     if (path === '/api/auth/telegram') {
@@ -170,6 +261,10 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       return { referralLink: 'https://example.invalid/taro?ref=playground', invitedCount: active ? 5 : 0, rewardedCount: active ? 3 : 0 }
     }
     if (path === '/api/telegram/stars/packages') return packages()
+    if (path.startsWith('/api/telegram/stars/orders?') && input?.method !== 'POST') {
+      const query = new URLSearchParams(path.split('?')[1])
+      if (query.get('view') === 'history') return readPurchaseHistory(query)
+    }
     if (path === '/api/telegram/stars/orders') {
       if (input?.method !== 'POST') return state.orders.slice(0, 25).map(publicOrder)
       const { packageId, requestKey } = input.body ?? {}
@@ -183,14 +278,16 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       if (!item) fail(400)
       const order: MockOrder = { orderId: crypto.randomUUID(), requestKey, packageId: item.packageId, credits: item.credits,
         amountXtr: item.amountXtr, currency: 'XTR', status: state.settings.payment === 'expired' ? 'expired' : 'pending',
-        expiresAt: new Date(now() + 30 * 60_000).toISOString() }
+        createdAt: new Date(now()).toISOString(), expiresAt: new Date(now() + 30 * 60_000).toISOString() }
       state.orders.unshift(order)
       save()
       if (state.settings.payment === 'lost') fail(502)
       return publicOrder(order)
     }
     if (path.startsWith('/api/telegram/stars/orders/')) {
-      const order = state.orders.find(({ orderId }) => orderId === path.split('/').at(-1))
+      const id = path.split('/').at(-1)
+      const order = state.orders.find(({ orderId }) => orderId === id)
+        ?? (state.settings.purchaseHistory === 'fixtures' ? purchaseFixtures.find(({ orderId }) => orderId === id) : undefined)
       if (!order) fail(404)
       return publicOrder(order)
     }
@@ -215,6 +312,8 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       const mode = state.settings.reading
       const result = interpretation(catalogLayout, cards as ICard[], mode)
       if (path === '/api/interpretation') return result
+      state.readingDates[id] = new Date(now()).toISOString()
+      state.readingMetadata[id] = snapshotReadingMetadata(catalogLayout, cards as ICard[])
       if (mode === 'saved') {
         state.readings[id] = result
       } else {
