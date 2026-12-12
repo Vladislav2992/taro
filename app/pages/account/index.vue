@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import TelegramUserPhoto from '~/components/telegram/TelegramUserPhoto.vue'
-
+const isDialogopen = ref(false)
 useSeoMeta({ title: 'Личный кабинет | Taro' })
 
 const telegram = useTelegram()
@@ -72,11 +72,23 @@ watch(activeTab, (tab) => {
     <AccountReadingHistory v-if="historyOpened" v-show="activeTab === 'readings'" />
     <AccountPurchaseHistory v-if="purchasesOpened" v-show="activeTab === 'purchases'" :active="activeTab === 'purchases'" />
 
-    <details class="rounded-2xl bg-white/5">
-      <summary class="cursor-pointer p-3.5">Поддержка</summary>
-      <p class="px-3.5 pb-3.5 text-sm text-white/75">
-        По вопросам оплаты отправьте <code>/paysupport</code> в чате с ботом Taro.
-      </p>
-    </details>
+    <div class="dialog rounded-2xl bg-white/5">
+      <button class="cursor-pointer p-3.5 w-full text-left" @click="isDialogopen = !isDialogopen">Поддержка</button>
+      <div :class="['dialog__content px-3.5 pb-3.5 text-sm text-white/75', { 'opened' : isDialogopen }]">
+        <div class="overflow-hidden">
+          По вопросам оплаты отправьте <code>/paysupport</code> в чате с ботом Taro.
+        </div>
+      </div>
+    </div>
   </div>
 </template>
+
+<style lang="sass" scoped>
+.dialog__content
+  display: grid
+  grid-template-rows: 0fr
+  transition: grid-template-rows .2s
+  &.opened
+    grid-template-rows: 1fr
+
+</style>

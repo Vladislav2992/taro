@@ -38,13 +38,13 @@ const photo = computed(() => {
           :key="photo"
           :src="photo"
           alt=""
-          width="56"
-          height="56"
+          width="40"
+          height="40"
           referrerpolicy="no-referrer"
-          class="size-14 shrink-0 rounded-full object-cover"
+          class="size-10 shrink-0 rounded-full object-cover"
           @error="failedPhoto = photo"
         >
-        <span v-else aria-hidden="true" class="grid size-14 shrink-0 place-items-center rounded-full bg-white/10 text-xl">
+        <span v-else aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-xl">
           {{ name?.[0]?.toLocaleUpperCase() || '♙' }}
         </span>
         <div v-if="withName" class="min-w-0 wrap-anywhere">

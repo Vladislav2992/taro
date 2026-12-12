@@ -13,7 +13,7 @@ const canOpenLastReading = computed(() => {
 
 <template>
   <template v-if="telegram.initialized.value">
-    <NuxtLink to="/account" class="absolute right-0">
+    <NuxtLink to="/account" class="absolute right-0 top-[-64px]">
       <TelegramUserPhoto :with-name="false" />
     </NuxtLink>
   </template>

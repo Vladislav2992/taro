@@ -1,6 +1,6 @@
 <template>
   <div class="py-4 opacity-50 mt-5">
-    <ul class="flex items-center justify-center gap-2.5 mb-3">
+    <ul class="flex items-center justify-center gap-2.5 mb-3 h-fit overflow-hidden">
       <li class="footer-link">
         <NuxtLink to="/privacy-policy">
           Политика <br>конфиденциальности

@@ -70,7 +70,6 @@ onUnmounted(() => {
   display: flex
   align-items: center
   justify-content: center
-  z-index: 999
 .loader-content
   height: fit-content
   overflow: hidden
