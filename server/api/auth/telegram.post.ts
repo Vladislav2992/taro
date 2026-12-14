@@ -1,6 +1,7 @@
 import { getTelegramBotToken, validateTelegramInitData } from '../../utils/telegram-auth'
 import { useDatabase } from '../../utils/database'
 import { getAvailableTelegramCreditBalance } from '../../utils/telegram-credits'
+import { recordBotNotificationClick } from '../../utils/telegram-bot-attribution'
 
 export default defineEventHandler(async (event) => {
   const botToken = getTelegramBotToken(event)
@@ -48,6 +49,14 @@ export default defineEventHandler(async (event) => {
     }
     throw error
   })
+
+  if (startParam?.startsWith('ntf_')) {
+    const attribution = recordBotNotificationClick(sql, user.id, startParam).catch(() => {
+      console.warn('[telegram bot] notification attribution unavailable')
+    })
+    if (event.waitUntil) event.waitUntil(attribution)
+    else await attribution
+  }
 
   return {
     user,
