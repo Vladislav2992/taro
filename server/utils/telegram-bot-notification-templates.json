@@ -1,0 +1,242 @@
+[
+  {
+    "id": "curiosity_001",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "✨ У каждой истории есть сторона, которую мы ещё не видели. Возможно, пора её открыть.",
+    "buttonText": "Взглянуть иначе",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_002",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "🃏 Иногда одна карта способна изменить взгляд на целую историю.",
+    "buttonText": "Вытянуть карту",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_003",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "🔮 Знакомая ситуация может раскрыться совершенно неожиданным образом.",
+    "buttonText": "Выбрать расклад",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_004",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "✨ Самые интересные открытия иногда начинаются с одной случайно выбранной карты.",
+    "buttonText": "Вытянуть карту",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_005",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "🃏 Три карты, три разных взгляда на то, что происходит в твоей жизни.",
+    "buttonText": "Сделать расклад",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_006",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "🌙 Иногда новый взгляд на старую историю меняет гораздо больше, чем кажется.",
+    "buttonText": "Взглянуть иначе",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_007",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "✨ Даже привычные вещи могут удивлять, если посмотреть на них под другим углом.",
+    "buttonText": "Взглянуть иначе",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_008",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "🗝️ Не все ответы лежат на поверхности. В этом и заключается самое интересное.",
+    "buttonText": "Заглянуть в карты",
+    "enabled": true
+  },
+  {
+    "id": "curiosity_009",
+    "category": "curiosity",
+    "locale": "ru",
+    "text": "🃏 Иногда сочетание карт складывается в удивительно знакомую историю.",
+    "buttonText": "Открыть свою историю",
+    "enabled": true
+  },
+  {
+    "id": "relationships_001",
+    "category": "relationships",
+    "locale": "ru",
+    "text": "💌 Иногда самое интересное в отношениях скрывается между строк.",
+    "buttonText": "Выбрать расклад",
+    "enabled": true
+  },
+  {
+    "id": "relationships_002",
+    "category": "relationships",
+    "locale": "ru",
+    "text": "🤍 У каждой истории любви есть не только события, но и невысказанные чувства.",
+    "buttonText": "Открыть свою историю",
+    "enabled": true
+  },
+  {
+    "id": "relationships_003",
+    "category": "relationships",
+    "locale": "ru",
+    "text": "💫 Порой мы замечаем в другом человеке то, что давно ищем в себе.",
+    "buttonText": "Взглянуть иначе",
+    "enabled": true
+  },
+  {
+    "id": "relationships_004",
+    "category": "relationships",
+    "locale": "ru",
+    "text": "💌 Между симпатией, привязанностью и любовью гораздо больше оттенков, чем кажется.",
+    "buttonText": "Заглянуть в карты",
+    "enabled": true
+  },
+  {
+    "id": "relationships_005",
+    "category": "relationships",
+    "locale": "ru",
+    "text": "🌙 Некоторые встречи оставляют после себя больше мыслей, чем слов.",
+    "buttonText": "Выбрать расклад",
+    "enabled": true
+  },
+  {
+    "id": "relationships_006",
+    "category": "relationships",
+    "locale": "ru",
+    "text": "🤍 У отношений есть прошлое, настоящее и множество возможных продолжений.",
+    "buttonText": "Открыть свою историю",
+    "enabled": true
+  },
+  {
+    "id": "emotional_001",
+    "category": "emotional",
+    "locale": "ru",
+    "text": "🌿 Сегодня прекрасный день, чтобы поставить себя на первое место.",
+    "buttonText": "Время для себя",
+    "enabled": true
+  },
+  {
+    "id": "emotional_002",
+    "category": "emotional",
+    "locale": "ru",
+    "text": "🤍 Пусть сегодня случится что-нибудь маленькое, но очень хорошее.",
+    "buttonText": "Открыть Arcanum",
+    "enabled": true
+  },
+  {
+    "id": "emotional_003",
+    "category": "emotional",
+    "locale": "ru",
+    "text": "☕ Немного времени для себя — тоже прекрасный план на день.",
+    "buttonText": "Время для себя",
+    "enabled": true
+  },
+  {
+    "id": "emotional_004",
+    "category": "emotional",
+    "locale": "ru",
+    "text": "✨ Иногда самые красивые перемены начинаются с маленьких шагов.",
+    "buttonText": "Открыть Arcanum",
+    "enabled": true
+  },
+  {
+    "id": "emotional_005",
+    "category": "emotional",
+    "locale": "ru",
+    "text": "🌙 Вечер, немного тишины и три карты. Прекрасный способ побыть наедине с собой.",
+    "buttonText": "Сделать расклад",
+    "enabled": true
+  },
+  {
+    "id": "emotional_006",
+    "category": "emotional",
+    "locale": "ru",
+    "text": "🕯️ Среди ежедневной суеты всегда можно найти несколько минут только для себя.",
+    "buttonText": "Время для себя",
+    "enabled": true
+  },
+  {
+    "id": "tarot_001",
+    "category": "tarot",
+    "locale": "ru",
+    "text": "🃏 78 карт. Тысячи сочетаний. И у каждого расклада своя история.",
+    "buttonText": "Сделать расклад",
+    "enabled": true
+  },
+  {
+    "id": "tarot_002",
+    "category": "tarot",
+    "locale": "ru",
+    "text": "⭐ Звезда в Таро — символ надежды, вдохновения и новых горизонтов.",
+    "buttonText": "Заглянуть в карты",
+    "enabled": true
+  },
+  {
+    "id": "tarot_003",
+    "category": "tarot",
+    "locale": "ru",
+    "text": "🌙 Луна — одна из самых загадочных карт Таро. В ней переплетаются чувства и воображение.",
+    "buttonText": "Заглянуть в карты",
+    "enabled": true
+  },
+  {
+    "id": "tarot_004",
+    "category": "tarot",
+    "locale": "ru",
+    "text": "☀️ Солнце — одна из самых светлых карт колоды. Символ радости, ясности и свободы.",
+    "buttonText": "Заглянуть в карты",
+    "enabled": true
+  },
+  {
+    "id": "tarot_005",
+    "category": "tarot",
+    "locale": "ru",
+    "text": "🦋 Смерть в Таро — вовсе не о смерти. Это символ завершения и нового начала.",
+    "buttonText": "Взглянуть иначе",
+    "enabled": true
+  },
+  {
+    "id": "tarot_006",
+    "category": "tarot",
+    "locale": "ru",
+    "text": "🃏 Одна и та же карта в разных раскладах может рассказывать совершенно разные истории.",
+    "buttonText": "Выбрать расклад",
+    "enabled": true
+  },
+  {
+    "id": "intrigue_question_001",
+    "category": "intrigue_question",
+    "locale": "ru",
+    "text": "🔮 Какая карта могла бы стать иллюстрацией твоей сегодняшней истории?",
+    "buttonText": "Вытянуть карту",
+    "enabled": true
+  },
+  {
+    "id": "intrigue_question_002",
+    "category": "intrigue_question",
+    "locale": "ru",
+    "text": "🃏 Как выглядела бы твоя история, если бы её рассказали три карты?",
+    "buttonText": "Сделать расклад",
+    "enabled": true
+  },
+  {
+    "id": "intrigue_question_003",
+    "category": "intrigue_question",
+    "locale": "ru",
+    "text": "✨ Какой расклад ты бы выбрала сегодня: о любви, будущем или о самой себе?",
+    "buttonText": "Выбрать расклад",
+    "enabled": true
+  }
+]

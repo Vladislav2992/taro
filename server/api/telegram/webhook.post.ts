@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getHeader, getRequestWebStream } from 
 import type { H3Event } from 'h3'
 import { useDatabase, withTelegramCheckoutDatabase } from '../../utils/database'
 import { getTelegramBotToken } from '../../utils/telegram-auth'
+import { handleBotCommand, parseBotCommand } from '../../utils/telegram-bot-commands'
 import { answerTelegramPreCheckoutQuery, sendTelegramPaymentSupport } from '../../utils/telegram-bot-api'
 import { finalizeStarsRefund } from '../../utils/telegram-stars-refunds'
 import { confirmTelegramStarsPurchase } from '../../utils/telegram-credits'
@@ -125,6 +126,21 @@ export default defineEventHandler(async (event) => {
         stage = 'archive_incident'
         await archiveTelegramPaymentIncident(useDatabase(), incident)
         trace('incident_saved')
+      },
+      bot: async (update) => {
+        const config = useRuntimeConfig(event)
+        const username = String(config.telegramBotUsername || process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '')
+        const command = parseBotCommand(update, username)
+        if (!command) return
+        stage = 'bot_command'
+        try {
+          await handleBotCommand(useDatabase(), command, {
+            token: botToken, appUrl: config.botMiniAppUrl, channelUrl: config.botChannelUrl,
+          })
+        } catch (cause) {
+          traceDatabaseError(cause)
+          throw createError({ statusCode: 503, statusMessage: 'Telegram bot command processing is temporarily unavailable' })
+        }
       },
     })
     return { ok: true }

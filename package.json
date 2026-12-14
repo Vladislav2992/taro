@@ -8,6 +8,8 @@
   "scripts": {
     "build": "nuxt build",
     "test:telegram-referrals": "node --experimental-strip-types --test tests/telegram-referrals.test.mjs",
+    "test:telegram-bot": "node --test tests/telegram-bot-retention.test.mjs",
+    "test:telegram-bot-postgres": "node --experimental-strip-types --test tests/telegram-bot-retention-postgres.test.mjs",
     "test:telegram-stars": "node --test tests/telegram-stars.test.mjs",
     "test:telegram-stars-refunds": "node --test tests/telegram-stars-refunds.test.mjs",
     "test:telegram-stars-refunds-postgres": "node --experimental-strip-types --test tests/telegram-stars-refunds-postgres.test.mjs",

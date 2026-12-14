@@ -79,6 +79,7 @@ interface TelegramWebhookHandlers {
   confirm: (payment: NonNullablePayment) => Promise<unknown>
   refund?: (payment: NonNullablePayment) => Promise<unknown>
   support?: (chatId: number, addressedBot?: string) => Promise<void>
+  bot?: (update: Record<string, unknown>) => Promise<void>
   archive: (incident: PaymentIncident) => Promise<unknown>
 }
 
@@ -174,5 +175,6 @@ export async function processTelegramWebhookUpdate(body: unknown, handlers: Tele
   if (support && chat?.type === 'private' && chatId !== null && telegramUserId(message?.from) === String(chatId)) {
     await handlers.support?.(chatId, support[1])
   }
+  else await handlers.bot?.(update)
   handlers.observe?.('ignored')
 }

@@ -32,6 +32,7 @@ import {
 } from '../app/utils/telegram-reading-recovery.ts'
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL
+const retentionOnly = process.env.TARO_TEST_BOT_RETENTION === '1'
 const webhookOnly = process.env.TARO_TEST_WEBHOOK_ONLY === '1'
 const refundsOnly = process.env.TARO_TEST_REFUNDS_ONLY === '1'
 const checkoutLatencyOnly = webhookOnly && process.env.TARO_TEST_CHECKOUT_LATENCY === '1'
@@ -63,7 +64,8 @@ function parseDatabaseAllowlist(value) {
   return new Set(identities)
 }
 
-test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : checkoutLatencyOnly ? 'Telegram checkout latency on an isolated test schema'
+test(retentionOnly ? 'Telegram bot retention on an isolated PostgreSQL schema'
+  : refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : checkoutLatencyOnly ? 'Telegram checkout latency on an isolated test schema'
   : 'Telegram credits, referrals and Stars purchases are atomic and idempotent in PostgreSQL', async (t) => {
   if (!testDatabaseUrl) {
     throw new Error('TEST_DATABASE_URL must be provided explicitly; the test does not load .env.')
@@ -160,6 +162,22 @@ test(refundsOnly ? 'Telegram Stars refunds on an isolated PostgreSQL schema' : c
       await admin.unsafe(`CREATE SCHEMA "${schema}"`)
     } finally {
       await admin.end({ timeout: 5 })
+    }
+    if (retentionOnly) {
+      await applySqlFile('telegram-users.sql')
+      await applySqlFile('migrations/20261009_telegram_referrals_credits.sql')
+      await applySqlFile('migrations/20261212_telegram_bot_retention.sql')
+      await applySqlFile('migrations/20261212_telegram_bot_retention.sql')
+      const { testBotRetention } = await import('./telegram-bot-retention.scenarios.mjs')
+      const retentionDb = postgres(testDatabaseUrl, {
+        max: 4, prepare: false, connect_timeout: 10, connection: { search_path: schema },
+      })
+      try {
+        await testBotRetention(retentionDb, t)
+      } finally {
+        await retentionDb.end({ timeout: 5 })
+      }
+      return
     }
     if (focused || webhookOnly || refundsOnly) {
       for (const path of ['telegram-users.sql', 'migrations/20261009_telegram_referrals_credits.sql',
