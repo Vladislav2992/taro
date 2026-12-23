@@ -1,9 +1,11 @@
 <script setup lang="ts">
+const { locale } = useArcanumLocale()
 const url = useRequestURL()
 </script>
 
 <template>
-    <div class="document">
+    <DocumentsBrazilPolicy v-if="locale === 'pt-BR'" />
+    <div v-else class="document">
         <h1 class="text-center uppercase font-bold">Политика конфиденциальности</h1>
         <h2 class="text-center">для сайта {{ url.origin }}</h2>
         

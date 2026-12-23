@@ -1,0 +1,122 @@
+{
+  "curiosity_001": {
+    "text": "✨ Toda história tem um lado que a gente ainda não viu.",
+    "buttonText": "Ver por outro ângulo"
+  },
+  "curiosity_002": {
+    "text": "🃏 Às vezes, uma única carta muda a forma como vemos uma história.",
+    "buttonText": "Tirar cartas"
+  },
+  "curiosity_003": {
+    "text": "Uma pequena pausa pode revelar detalhes que passaram despercebidos.",
+    "buttonText": "Fazer uma pausa"
+  },
+  "curiosity_004": {
+    "text": "🌙 Há mais de uma forma de olhar para a mesma escolha.",
+    "buttonText": "Explorar caminhos"
+  },
+  "curiosity_005": {
+    "text": "Um símbolo, uma lembrança, uma ideia nova. O que chama sua atenção hoje?",
+    "buttonText": "Observar as cartas"
+  },
+  "curiosity_006": {
+    "text": "✨ Uma nova perspectiva pode transformar uma história conhecida.",
+    "buttonText": "Fazer uma tiragem"
+  },
+  "curiosity_007": {
+    "text": "Nem toda resposta vem em palavras. Às vezes, começa com uma imagem.",
+    "buttonText": "Explorar o tarô"
+  },
+  "curiosity_008": {
+    "text": "Uma pergunta antiga pode ganhar outro sentido hoje.",
+    "buttonText": "Revisitar a questão"
+  },
+  "curiosity_009": {
+    "text": "🃏 Três cartas para ligar o que passou ao que ainda pode vir.",
+    "buttonText": "Escolher as cartas"
+  },
+  "relationships_001": {
+    "text": "💌 Nos relacionamentos, nem tudo precisa ser dito para ser sentido.",
+    "buttonText": "Explorar a relação"
+  },
+  "relationships_002": {
+    "text": "O que você precisa também faz parte da história de vocês.",
+    "buttonText": "Olhar para a relação"
+  },
+  "relationships_003": {
+    "text": "🤍 Uma conversa pode começar com um momento de escuta interior.",
+    "buttonText": "Refletir"
+  },
+  "relationships_004": {
+    "text": "Entre a saudade e a vontade de seguir, há espaço para entender o que você sente.",
+    "buttonText": "Tirar cartas"
+  },
+  "relationships_005": {
+    "text": "Às vezes, cuidar de um vínculo começa com reconhecer um limite.",
+    "buttonText": "Ver por outro ângulo"
+  },
+  "relationships_006": {
+    "text": "💌 Que espaço você gostaria de ter nessa relação?",
+    "buttonText": "Fazer uma tiragem"
+  },
+  "emotional_001": {
+    "text": "🌙 Um momento de tranquilidade, três cartas e um tempo só para você.",
+    "buttonText": "Escolher as cartas"
+  },
+  "emotional_002": {
+    "text": "Respire fundo. Você pode olhar para uma coisa de cada vez.",
+    "buttonText": "Fazer uma pausa"
+  },
+  "emotional_003": {
+    "text": "🤍 Nem todo sentimento precisa de uma resposta imediata.",
+    "buttonText": "Abrir o Arcanum"
+  },
+  "emotional_004": {
+    "text": "Uma carta pode ajudar a dar nome ao que você sente.",
+    "buttonText": "Explorar sentimentos"
+  },
+  "emotional_005": {
+    "text": "Hoje também vale prestar atenção nas pequenas alegrias.",
+    "buttonText": "Tirar cartas"
+  },
+  "emotional_006": {
+    "text": "✨ Há dias em que se ouvir já é um bom começo.",
+    "buttonText": "Reservar um momento"
+  },
+  "tarot_001": {
+    "text": "🃏 78 cartas, milhares de combinações. Cada tiragem conta uma história.",
+    "buttonText": "Fazer uma tiragem"
+  },
+  "tarot_002": {
+    "text": "O Louco dá o primeiro passo sem conhecer todo o caminho.",
+    "buttonText": "Escolher as cartas"
+  },
+  "tarot_003": {
+    "text": "🌟 A Estrela convida a redescobrir a esperança nos detalhes.",
+    "buttonText": "Explorar o tarô"
+  },
+  "tarot_004": {
+    "text": "A mesma carta pode contar histórias diferentes em cada posição.",
+    "buttonText": "Ver as posições"
+  },
+  "tarot_005": {
+    "text": "🌙 A Lua lembra que nem tudo está claro à primeira vista.",
+    "buttonText": "Fazer uma tiragem"
+  },
+  "tarot_006": {
+    "text": "O Eremita carrega uma lanterna. Às vezes, basta iluminar o próximo passo.",
+    "buttonText": "Refletir"
+  },
+  "intrigue_question_001": {
+    "text": "Que detalhe da sua história você gostaria de enxergar melhor?",
+    "buttonText": "Olhar de perto"
+  },
+  "intrigue_question_002": {
+    "text": "🃏 E se você olhasse para essa escolha por outro ângulo?",
+    "buttonText": "Explorar caminhos"
+  },
+  "intrigue_question_003": {
+    "text": "Qual pergunta merece um pouco do seu tempo hoje?",
+    "buttonText": "Abrir o Arcanum"
+  }
+}

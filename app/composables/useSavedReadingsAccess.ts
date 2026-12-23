@@ -1,8 +1,9 @@
 import { taroFetch } from '../utils/taro-client'
 
-const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeStyle: 'short' })
 
-export function formatSavedReadingDate(date: string) {
+
+export function formatSavedReadingDate(date: string, locale = 'ru') {
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' })
   return dateFormat.format(new Date(date))
 }
 
@@ -11,13 +12,14 @@ export function savedReadingErrorStatus(error: unknown) {
 }
 
 export function useSavedReadingsAccess() {
+  const { t } = useArcanumLocale()
   const telegram = useTelegram()
   const session = computed(() => import.meta.client && telegram.isTelegram.value && telegram.user.value
     ? telegram.initData.value : '')
   const checkingAccess = computed(() => !telegram.initialized.value || telegram.accountLoading.value)
   const accessMessage = computed(() => telegram.isTelegram.value
-    ? telegram.authError.value || 'Для просмотра раскладов войдите через Telegram.'
-    : 'Откройте приложение из чата с ботом Taro в Telegram, чтобы увидеть свои расклады.')
+    ? telegram.authError.value || t('loginHistory')
+    : t('openHistory'))
 
   const request = <T,>(path: string, signal: AbortSignal) => taroFetch<T>(path, {
     headers: { 'x-telegram-init-data': session.value },

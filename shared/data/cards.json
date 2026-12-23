@@ -1,0 +1,1328 @@
+[
+  {
+    "id": 0,
+    "slug": "fool",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Шут",
+        "upright": "Начало, свобода, спонтанность.",
+        "reversed": "Безрассудство, легкомыслие."
+      },
+      "pt-BR": {
+        "name": "O Louco",
+        "upright": "Começo, liberdade e espontaneidade.",
+        "reversed": "Imprudência e falta de seriedade."
+      }
+    }
+  },
+  {
+    "id": 1,
+    "slug": "magician",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Маг",
+        "upright": "Ресурсы, инициатива, мастерство.",
+        "reversed": "Манипуляции, обман, пустые обещания."
+      },
+      "pt-BR": {
+        "name": "O Mago",
+        "upright": "Recursos, iniciativa e domínio.",
+        "reversed": "Manipulação, engano e promessas vazias."
+      }
+    }
+  },
+  {
+    "id": 2,
+    "slug": "high-priestess",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Верховная Жрица",
+        "upright": "Интуиция, тайны, мудрость.",
+        "reversed": "Скрытность, недоверие, заблуждения."
+      },
+      "pt-BR": {
+        "name": "A Sacerdotisa",
+        "upright": "Intuição, mistério e sabedoria.",
+        "reversed": "Segredos, desconfiança e equívocos."
+      }
+    }
+  },
+  {
+    "id": 3,
+    "slug": "empress",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Императрица",
+        "upright": "Творчество, плодородие, забота.",
+        "reversed": "Перебор забот, излишняя опека, застой."
+      },
+      "pt-BR": {
+        "name": "A Imperatriz",
+        "upright": "Criatividade, fertilidade e cuidado.",
+        "reversed": "Excesso de zelo, superproteção e estagnação."
+      }
+    }
+  },
+  {
+    "id": 4,
+    "slug": "emperor",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Император",
+        "upright": "Структура, власть, стабильность.",
+        "reversed": "Тирания, жесткость, контроль."
+      },
+      "pt-BR": {
+        "name": "O Imperador",
+        "upright": "Estrutura, autoridade e estabilidade.",
+        "reversed": "Tirania, rigidez e controle."
+      }
+    }
+  },
+  {
+    "id": 5,
+    "slug": "hierophant",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Иерофант",
+        "upright": "Учение, традиции, наставничество.",
+        "reversed": "Консерватизм, догматизм, отказ от советов."
+      },
+      "pt-BR": {
+        "name": "O Hierofante",
+        "upright": "Aprendizado, tradição e orientação.",
+        "reversed": "Conservadorismo, dogmatismo e recusa de conselhos."
+      }
+    }
+  },
+  {
+    "id": 6,
+    "slug": "lovers",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Влюблённые",
+        "upright": "Выбор, любовь, гармония.",
+        "reversed": "Разрыв, сомнения, трудности выбора."
+      },
+      "pt-BR": {
+        "name": "Os Enamorados",
+        "upright": "Escolha, amor e harmonia.",
+        "reversed": "Ruptura, dúvidas e dificuldade de escolher."
+      }
+    }
+  },
+  {
+    "id": 7,
+    "slug": "chariot",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Колесница",
+        "upright": "Победа, контроль, движение вперёд.",
+        "reversed": "Потеря контроля, препятствия, упадок сил."
+      },
+      "pt-BR": {
+        "name": "O Carro",
+        "upright": "Vitória, controle e avanço.",
+        "reversed": "Perda de controle, obstáculos e esgotamento."
+      }
+    }
+  },
+  {
+    "id": 8,
+    "slug": "strength",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Сила",
+        "upright": "Храбрость, внутренний контроль, мягкая сила.",
+        "reversed": "Слабость, раздражительность, неуверенность."
+      },
+      "pt-BR": {
+        "name": "A Força",
+        "upright": "Coragem, autocontrole e força serena.",
+        "reversed": "Fragilidade, irritação e insegurança."
+      }
+    }
+  },
+  {
+    "id": 9,
+    "slug": "hermit",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Отшельник",
+        "upright": "Поиск истины, уединение, размышление.",
+        "reversed": "Одиночество, изоляция, нежелание учиться."
+      },
+      "pt-BR": {
+        "name": "O Eremita",
+        "upright": "Busca da verdade, recolhimento e reflexão.",
+        "reversed": "Solidão, isolamento e resistência a aprender."
+      }
+    }
+  },
+  {
+    "id": 10,
+    "slug": "wheel-of-fortune",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Колесо Фортуны",
+        "upright": "Судьба, изменения, циклы.",
+        "reversed": "Непредсказуемость, упущенные возможности, застой."
+      },
+      "pt-BR": {
+        "name": "A Roda da Fortuna",
+        "upright": "Destino, mudanças e ciclos.",
+        "reversed": "Imprevisibilidade, oportunidades perdidas e estagnação."
+      }
+    }
+  },
+  {
+    "id": 11,
+    "slug": "justice",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Справедливость",
+        "upright": "Равновесие, честность, ответственность.",
+        "reversed": "Несправедливость, обман, уклонение от ответственности."
+      },
+      "pt-BR": {
+        "name": "A Justiça",
+        "upright": "Equilíbrio, honestidade e responsabilidade.",
+        "reversed": "Injustiça, engano e fuga da responsabilidade."
+      }
+    }
+  },
+  {
+    "id": 12,
+    "slug": "hanged-man",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Повешенный",
+        "upright": "Отпускание, пауза, переосмысление.",
+        "reversed": "Сопротивление изменениям, застревание, жертвы без пользы."
+      },
+      "pt-BR": {
+        "name": "O Enforcado",
+        "upright": "Desapego, pausa e mudança de perspectiva.",
+        "reversed": "Resistência à mudança, estagnação e sacrifícios em vão."
+      }
+    }
+  },
+  {
+    "id": 13,
+    "slug": "death",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Смерть",
+        "upright": "Конец, трансформация, обновление.",
+        "reversed": "Отказ от перемен, застой, страх нового."
+      },
+      "pt-BR": {
+        "name": "A Morte",
+        "upright": "Fim de um ciclo, transformação e renovação.",
+        "reversed": "Recusa da mudança, estagnação e medo do novo."
+      }
+    }
+  },
+  {
+    "id": 14,
+    "slug": "temperance",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Умеренность",
+        "upright": "Баланс, гармония, умеренность.",
+        "reversed": "Дисбаланс, крайности, нетерпимость."
+      },
+      "pt-BR": {
+        "name": "A Temperança",
+        "upright": "Equilíbrio, harmonia e moderação.",
+        "reversed": "Desequilíbrio, extremos e intolerância."
+      }
+    }
+  },
+  {
+    "id": 15,
+    "slug": "devil",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Дьявол",
+        "upright": "Привязанности, соблазны, ограничения.",
+        "reversed": "Освобождение, осознание зависимостей, искупление."
+      },
+      "pt-BR": {
+        "name": "O Diabo",
+        "upright": "Apegos, tentações e limitações.",
+        "reversed": "Libertação, reconhecimento das dependências e redenção."
+      }
+    }
+  },
+  {
+    "id": 16,
+    "slug": "tower",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Башня",
+        "upright": "Крушение, внезапные изменения, потрясения.",
+        "reversed": "Задержка катастрофы, сопротивление переменам."
+      },
+      "pt-BR": {
+        "name": "A Torre",
+        "upright": "Ruptura, mudanças súbitas e abalos.",
+        "reversed": "Crise adiada e resistência à mudança."
+      }
+    }
+  },
+  {
+    "id": 17,
+    "slug": "star",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Звезда",
+        "upright": "Надежда, вдохновение, духовное руководство.",
+        "reversed": "Разочарование, утрата веры, пустые надежды."
+      },
+      "pt-BR": {
+        "name": "A Estrela",
+        "upright": "Esperança, inspiração e orientação espiritual.",
+        "reversed": "Decepção, perda de fé e falsas esperanças."
+      }
+    }
+  },
+  {
+    "id": 18,
+    "slug": "moon",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Луна",
+        "upright": "Интуиция, скрытые вещи, подсознание.",
+        "reversed": "Иллюзии, обман, страхи."
+      },
+      "pt-BR": {
+        "name": "A Lua",
+        "upright": "Intuição, aspectos ocultos e subconsciente.",
+        "reversed": "Ilusões, engano e medos."
+      }
+    }
+  },
+  {
+    "id": 19,
+    "slug": "sun",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Солнце",
+        "upright": "Успех, радость, ясность, энергия.",
+        "reversed": "Затруднения, усталость, потеря мотивации."
+      },
+      "pt-BR": {
+        "name": "O Sol",
+        "upright": "Sucesso, alegria, clareza e energia.",
+        "reversed": "Dificuldades, cansaço e perda de motivação."
+      }
+    }
+  },
+  {
+    "id": 20,
+    "slug": "judgement",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Суд",
+        "upright": "Признание, возрождение, осознанность.",
+        "reversed": "Сомнения, уклонение от ответственности, задержка прогресса."
+      },
+      "pt-BR": {
+        "name": "O Julgamento",
+        "upright": "Reconhecimento, renascimento e consciência.",
+        "reversed": "Dúvidas, fuga da responsabilidade e progresso lento."
+      }
+    }
+  },
+  {
+    "id": 21,
+    "slug": "world",
+    "suite": "major",
+    "locales": {
+      "ru": {
+        "name": "Мир",
+        "upright": "Завершение, целостность, гармония.",
+        "reversed": "Завершение затруднено, задержка, неполнота."
+      },
+      "pt-BR": {
+        "name": "O Mundo",
+        "upright": "Conclusão, plenitude e harmonia.",
+        "reversed": "Dificuldade de concluir, atraso e sensação de incompletude."
+      }
+    }
+  },
+  {
+    "id": 22,
+    "slug": "ace-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Туз Жезлов",
+        "upright": "Начало, вдохновение, энергия, новые идеи.",
+        "reversed": "Упущенные возможности, промедление, отсутствие энергии."
+      },
+      "pt-BR": {
+        "name": "Ás de Paus",
+        "upright": "Começo, inspiração, energia e novas ideias.",
+        "reversed": "Oportunidades perdidas, demora e falta de energia."
+      }
+    }
+  },
+  {
+    "id": 23,
+    "slug": "two-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Двойка Жезлов",
+        "upright": "Планирование, выбор пути, дальние перспективы.",
+        "reversed": "Страх перемен, нерешительность, ограниченные взгляды."
+      },
+      "pt-BR": {
+        "name": "Dois de Paus",
+        "upright": "Planejamento, escolha do caminho e visão de longo prazo.",
+        "reversed": "Medo de mudar, indecisão e visão limitada."
+      }
+    }
+  },
+  {
+    "id": 24,
+    "slug": "three-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Тройка Жезлов",
+        "upright": "Расширение, ожидание результатов, новые горизонты.",
+        "reversed": "Задержки, нереализованные планы, упущенные возможности."
+      },
+      "pt-BR": {
+        "name": "Três de Paus",
+        "upright": "Expansão, espera pelos resultados e novos horizontes.",
+        "reversed": "Atrasos, planos não realizados e oportunidades perdidas."
+      }
+    }
+  },
+  {
+    "id": 25,
+    "slug": "four-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Четвёрка Жезлов",
+        "upright": "Праздник, гармония, стабильность, радость в доме.",
+        "reversed": "Нестабильность, конфликты в семье, отсутствие поддержки."
+      },
+      "pt-BR": {
+        "name": "Quatro de Paus",
+        "upright": "Celebração, harmonia, estabilidade e alegria em casa.",
+        "reversed": "Instabilidade, conflitos familiares e falta de apoio."
+      }
+    }
+  },
+  {
+    "id": 26,
+    "slug": "five-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Пятёрка Жезлов",
+        "upright": "Соперничество, конкуренция, конфликты, тренировка.",
+        "reversed": "Избегание конфликтов, хаос, внутренняя борьба."
+      },
+      "pt-BR": {
+        "name": "Cinco de Paus",
+        "upright": "Rivalidade, competição, conflitos e treino.",
+        "reversed": "Fuga de conflitos, caos e luta interior."
+      }
+    }
+  },
+  {
+    "id": 27,
+    "slug": "six-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Шестёрка Жезлов",
+        "upright": "Победа, признание, успех, триумф.",
+        "reversed": "Потеря репутации, сомнения, поражение."
+      },
+      "pt-BR": {
+        "name": "Seis de Paus",
+        "upright": "Vitória, reconhecimento, sucesso e triunfo.",
+        "reversed": "Perda de reputação, dúvidas e derrota."
+      }
+    }
+  },
+  {
+    "id": 28,
+    "slug": "seven-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Семёрка Жезлов",
+        "upright": "Отстаивание позиции, защита, настойчивость.",
+        "reversed": "Уступка, нерешительность, страх давления."
+      },
+      "pt-BR": {
+        "name": "Sete de Paus",
+        "upright": "Defesa do próprio ponto de vista, proteção e persistência.",
+        "reversed": "Recuo, indecisão e medo da pressão."
+      }
+    }
+  },
+  {
+    "id": 29,
+    "slug": "eight-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Восьмёрка Жезлов",
+        "upright": "Скорость, движение вперёд, быстрые события.",
+        "reversed": "Задержки, хаос, препятствия на пути."
+      },
+      "pt-BR": {
+        "name": "Oito de Paus",
+        "upright": "Rapidez, avanço e acontecimentos acelerados.",
+        "reversed": "Atrasos, caos e obstáculos no caminho."
+      }
+    }
+  },
+  {
+    "id": 30,
+    "slug": "nine-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Девятка Жезлов",
+        "upright": "Выносливость, защита, готовность к трудностям.",
+        "reversed": "Усталость, паранойя, отказ от борьбы."
+      },
+      "pt-BR": {
+        "name": "Nove de Paus",
+        "upright": "Resistência, proteção e preparo para dificuldades.",
+        "reversed": "Cansaço, desconfiança excessiva e desistência."
+      }
+    }
+  },
+  {
+    "id": 31,
+    "slug": "ten-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Десятка Жезлов",
+        "upright": "Бремя, ответственность, тяжёлый труд.",
+        "reversed": "Перегрузка, неумение делегировать, истощение."
+      },
+      "pt-BR": {
+        "name": "Dez de Paus",
+        "upright": "Fardo, responsabilidade e trabalho árduo.",
+        "reversed": "Sobrecarga, dificuldade de delegar e esgotamento."
+      }
+    }
+  },
+  {
+    "id": 32,
+    "slug": "page-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Паж Жезлов",
+        "upright": "Энтузиазм, новости, новые начинания, исследование.",
+        "reversed": "Незрелость, беспокойство, страх начинаний."
+      },
+      "pt-BR": {
+        "name": "Pajem de Paus",
+        "upright": "Entusiasmo, notícias, novos começos e descobertas.",
+        "reversed": "Imaturidade, inquietação e medo de começar."
+      }
+    }
+  },
+  {
+    "id": 33,
+    "slug": "knight-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Рыцарь Жезлов",
+        "upright": "Приключения, энергия, страсть, движение.",
+        "reversed": "Импульсивность, хаос, поспешные действия."
+      },
+      "pt-BR": {
+        "name": "Cavaleiro de Paus",
+        "upright": "Aventura, energia, paixão e movimento.",
+        "reversed": "Impulsividade, caos e ações precipitadas."
+      }
+    }
+  },
+  {
+    "id": 34,
+    "slug": "queen-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Королева Жезлов",
+        "upright": "Уверенность, харизма, творчество, независимость.",
+        "reversed": "Ревность, властность, неуверенность."
+      },
+      "pt-BR": {
+        "name": "Rainha de Paus",
+        "upright": "Confiança, carisma, criatividade e independência.",
+        "reversed": "Ciúme, autoritarismo e insegurança."
+      }
+    }
+  },
+  {
+    "id": 35,
+    "slug": "king-of-wands",
+    "suite": "wands",
+    "locales": {
+      "ru": {
+        "name": "Король Жезлов",
+        "upright": "Лидерство, видение, сила, предпринимательство.",
+        "reversed": "Тиран, импульсивность, жестокость, упрямство."
+      },
+      "pt-BR": {
+        "name": "Rei de Paus",
+        "upright": "Liderança, visão, força e iniciativa empreendedora.",
+        "reversed": "Tirania, impulsividade, crueldade e teimosia."
+      }
+    }
+  },
+  {
+    "id": 36,
+    "slug": "ace-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Туз Кубков",
+        "upright": "Начало любви, вдохновение, духовный подъём, гармония в отношениях.",
+        "reversed": "Эмоциональная пустота, подавление чувств, несбывшиеся надежды."
+      },
+      "pt-BR": {
+        "name": "Ás de Copas",
+        "upright": "Início de um amor, inspiração, elevação espiritual e harmonia na relação.",
+        "reversed": "Vazio emocional, sentimentos reprimidos e esperanças frustradas."
+      }
+    }
+  },
+  {
+    "id": 37,
+    "slug": "two-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Двойка Кубков",
+        "upright": "Партнёрство, взаимность, союз, романтические отношения, гармония.",
+        "reversed": "Разрыв, неравенство в отношениях, конфликт, потеря доверия."
+      },
+      "pt-BR": {
+        "name": "Dois de Copas",
+        "upright": "Parceria, reciprocidade, união, romance e harmonia.",
+        "reversed": "Ruptura, desigualdade na relação, conflito e perda de confiança."
+      }
+    }
+  },
+  {
+    "id": 38,
+    "slug": "three-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Тройка Кубков",
+        "upright": "Радость, дружба, празднование, поддержка близких.",
+        "reversed": "Излишества, поверхностные связи, предательство друзей."
+      },
+      "pt-BR": {
+        "name": "Três de Copas",
+        "upright": "Alegria, amizade, celebração e apoio de pessoas próximas.",
+        "reversed": "Excessos, vínculos superficiais e traição de amigos."
+      }
+    }
+  },
+  {
+    "id": 39,
+    "slug": "four-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Четвёрка Кубков",
+        "upright": "Аппатия, недовольство, упущенные возможности, отказ от предложений.",
+        "reversed": "Новый интерес, пробуждение, шанс изменить ситуацию."
+      },
+      "pt-BR": {
+        "name": "Quatro de Copas",
+        "upright": "Apatia, insatisfação, oportunidades perdidas e recusa de propostas.",
+        "reversed": "Interesse renovado, despertar e chance de mudar a situação."
+      }
+    }
+  },
+  {
+    "id": 40,
+    "slug": "five-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Пятёрка Кубков",
+        "upright": "Потери, сожаления, грусть, концентрация на негативе.",
+        "reversed": "Примирение, надежда, принятие прошлого, новые возможности."
+      },
+      "pt-BR": {
+        "name": "Cinco de Copas",
+        "upright": "Perdas, arrependimento, tristeza e foco no lado negativo.",
+        "reversed": "Reconciliação, esperança, aceitação do passado e novas oportunidades."
+      }
+    }
+  },
+  {
+    "id": 41,
+    "slug": "six-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Шестёрка Кубков",
+        "upright": "Ностальгия, воспоминания, детство, щедрость.",
+        "reversed": "Застревание в прошлом, иллюзии, невозможность двигаться дальше."
+      },
+      "pt-BR": {
+        "name": "Seis de Copas",
+        "upright": "Nostalgia, lembranças, infância e generosidade.",
+        "reversed": "Apego ao passado, ilusões e dificuldade de seguir em frente."
+      }
+    }
+  },
+  {
+    "id": 42,
+    "slug": "seven-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Семёрка Кубков",
+        "upright": "Иллюзии, мечты, выбор, соблазны, рассеянность.",
+        "reversed": "Ясность, принятие решения, избавление от иллюзий."
+      },
+      "pt-BR": {
+        "name": "Sete de Copas",
+        "upright": "Ilusões, sonhos, escolhas, tentações e distração.",
+        "reversed": "Clareza, decisão e superação de ilusões."
+      }
+    }
+  },
+  {
+    "id": 43,
+    "slug": "eight-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Восьмёрка Кубков",
+        "upright": "Отказ, уход, поиск смысла, стремление к большему.",
+        "reversed": "Страх перемен, застой, неспособность уйти от ненужного."
+      },
+      "pt-BR": {
+        "name": "Oito de Copas",
+        "upright": "Renúncia, partida, busca de sentido e desejo de ir além.",
+        "reversed": "Medo de mudar, estagnação e dificuldade de deixar o que já não serve."
+      }
+    }
+  },
+  {
+    "id": 44,
+    "slug": "nine-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Девятка Кубков",
+        "upright": "Исполнение желаний, удовлетворение, комфорт, радость.",
+        "reversed": "Эгоизм, излишества, неудовлетворенность несмотря на достаток."
+      },
+      "pt-BR": {
+        "name": "Nove de Copas",
+        "upright": "Desejos realizados, satisfação, conforto e alegria.",
+        "reversed": "Egoísmo, excessos e insatisfação apesar da abundância."
+      }
+    }
+  },
+  {
+    "id": 45,
+    "slug": "ten-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Десятка Кубков",
+        "upright": "Семейное счастье, гармония, любовь, поддержка.",
+        "reversed": "Разрыв семьи, конфликты, ложное чувство счастья."
+      },
+      "pt-BR": {
+        "name": "Dez de Copas",
+        "upright": "Felicidade familiar, harmonia, amor e apoio.",
+        "reversed": "Ruptura familiar, conflitos e falsa sensação de felicidade."
+      }
+    }
+  },
+  {
+    "id": 46,
+    "slug": "page-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Паж Кубков",
+        "upright": "Эмоциональная открытость, новые чувства, творческое вдохновение.",
+        "reversed": "Инфантильность, эмоциональная нестабильность, пустые фантазии."
+      },
+      "pt-BR": {
+        "name": "Pajem de Copas",
+        "upright": "Abertura emocional, novos sentimentos e inspiração criativa.",
+        "reversed": "Imaturidade, instabilidade emocional e fantasias vazias."
+      }
+    }
+  },
+  {
+    "id": 47,
+    "slug": "knight-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Рыцарь Кубков",
+        "upright": "Очарование, романтика, предложение, эмоциональное движение вперёд.",
+        "reversed": "Непостоянство, обман, иллюзии в отношениях."
+      },
+      "pt-BR": {
+        "name": "Cavaleiro de Copas",
+        "upright": "Encanto, romance, proposta e avanço emocional.",
+        "reversed": "Inconstância, engano e ilusões na relação."
+      }
+    }
+  },
+  {
+    "id": 48,
+    "slug": "queen-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Королева Кубков",
+        "upright": "Эмпатия, забота, эмоциональная мудрость, интуиция.",
+        "reversed": "Манипуляции чувствами, зависимость, излишняя эмоциональность."
+      },
+      "pt-BR": {
+        "name": "Rainha de Copas",
+        "upright": "Empatia, cuidado, sabedoria emocional e intuição.",
+        "reversed": "Manipulação de sentimentos, dependência e emoções em excesso."
+      }
+    }
+  },
+  {
+    "id": 49,
+    "slug": "king-of-cups",
+    "suite": "cups",
+    "locales": {
+      "ru": {
+        "name": "Король Кубков",
+        "upright": "Сбалансированные эмоции, зрелость, дипломатия, поддержка.",
+        "reversed": "Подавленные чувства, жестокость, эмоциональная нестабильность."
+      },
+      "pt-BR": {
+        "name": "Rei de Copas",
+        "upright": "Equilíbrio emocional, maturidade, diplomacia e apoio.",
+        "reversed": "Sentimentos reprimidos, crueldade e instabilidade emocional."
+      }
+    }
+  },
+  {
+    "id": 50,
+    "slug": "ace-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Туз Мечей",
+        "upright": "Ясность мысли, новые идеи, решительность, интеллектуальный прорыв.",
+        "reversed": "Путаница, ложные суждения, нерешительность, обман."
+      },
+      "pt-BR": {
+        "name": "Ás de Espadas",
+        "upright": "Clareza de pensamento, novas ideias, determinação e avanço intelectual.",
+        "reversed": "Confusão, julgamentos equivocados, indecisão e engano."
+      }
+    }
+  },
+  {
+    "id": 51,
+    "slug": "two-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Двойка Мечей",
+        "upright": "Выбор, необходимость решения, компромисс, баланс между двумя сторонами.",
+        "reversed": "Отказ от решения, застой, избегание конфликта."
+      },
+      "pt-BR": {
+        "name": "Dois de Espadas",
+        "upright": "Escolha, necessidade de decidir, acordo e equilíbrio entre dois lados.",
+        "reversed": "Recusa de decidir, estagnação e fuga do conflito."
+      }
+    }
+  },
+  {
+    "id": 52,
+    "slug": "three-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Тройка Мечей",
+        "upright": "Разочарование, боль, предательство, эмоциональные трудности.",
+        "reversed": "Избавление от боли, прощение, преодоление потерь."
+      },
+      "pt-BR": {
+        "name": "Três de Espadas",
+        "upright": "Decepção, dor, traição e dificuldades emocionais.",
+        "reversed": "Alívio da dor, perdão e superação de perdas."
+      }
+    }
+  },
+  {
+    "id": 53,
+    "slug": "four-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Четвёрка Мечей",
+        "upright": "Отдых, восстановление, размышление, пауза перед действием.",
+        "reversed": "Неспособность расслабиться, внутреннее напряжение, скука."
+      },
+      "pt-BR": {
+        "name": "Quatro de Espadas",
+        "upright": "Descanso, recuperação, reflexão e pausa antes de agir.",
+        "reversed": "Dificuldade de relaxar, tensão interior e tédio."
+      }
+    }
+  },
+  {
+    "id": 54,
+    "slug": "five-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Пятёрка Мечей",
+        "upright": "Конфликт, поражение соперника, острые разногласия.",
+        "reversed": "Примирение, отказ от борьбы, смирение."
+      },
+      "pt-BR": {
+        "name": "Cinco de Espadas",
+        "upright": "Conflito, vitória sobre um rival e divergências intensas.",
+        "reversed": "Reconciliação, fim da disputa e aceitação."
+      }
+    }
+  },
+  {
+    "id": 55,
+    "slug": "six-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Шестёрка Мечей",
+        "upright": "Переход, движение к лучшему, путешествие, уход от проблем.",
+        "reversed": "Задержки, сопротивление изменениям, нерешительность."
+      },
+      "pt-BR": {
+        "name": "Seis de Espadas",
+        "upright": "Transição, mudança para melhor, viagem e afastamento dos problemas.",
+        "reversed": "Atrasos, resistência à mudança e indecisão."
+      }
+    }
+  },
+  {
+    "id": 56,
+    "slug": "seven-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Семёрка Мечей",
+        "upright": "Хитрость, стратегия, скрытые действия, обход правил.",
+        "reversed": "Обман раскрыт, ответственность за поступки, честность."
+      },
+      "pt-BR": {
+        "name": "Sete de Espadas",
+        "upright": "Astúcia, estratégia, ações ocultas e desvio das regras.",
+        "reversed": "Engano revelado, responsabilidade pelos atos e honestidade."
+      }
+    }
+  },
+  {
+    "id": 57,
+    "slug": "eight-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Восьмёрка Мечей",
+        "upright": "Ограничения, чувство безвыходности, страх, застой.",
+        "reversed": "Освобождение, преодоление страхов, новые возможности."
+      },
+      "pt-BR": {
+        "name": "Oito de Espadas",
+        "upright": "Limitações, sensação de falta de saída, medo e estagnação.",
+        "reversed": "Libertação, superação de medos e novas oportunidades."
+      }
+    }
+  },
+  {
+    "id": 58,
+    "slug": "nine-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Девятка Мечей",
+        "upright": "Беспокойство, ночные страхи, тревога, психологическое напряжение.",
+        "reversed": "Снятие стресса, выход из депрессии, осознание проблемы."
+      },
+      "pt-BR": {
+        "name": "Nove de Espadas",
+        "upright": "Preocupação, medos noturnos, ansiedade e tensão mental.",
+        "reversed": "Alívio do estresse, recuperação da depressão e reconhecimento do problema."
+      }
+    }
+  },
+  {
+    "id": 59,
+    "slug": "ten-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Десятка Мечей",
+        "upright": "Крах, завершение болезненного этапа, предательство, потери.",
+        "reversed": "Избежание катастрофы, постепенное восстановление, исцеление."
+      },
+      "pt-BR": {
+        "name": "Dez de Espadas",
+        "upright": "Colapso, fim de uma fase dolorosa, traição e perdas.",
+        "reversed": "Crise evitada, recuperação gradual e cura."
+      }
+    }
+  },
+  {
+    "id": 60,
+    "slug": "page-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Паж Мечей",
+        "upright": "Любопытство, внимательность, новые идеи, жажда знаний.",
+        "reversed": "Поверхностность, сплетни, неосмотрительные слова, недооценка ситуации."
+      },
+      "pt-BR": {
+        "name": "Pajem de Espadas",
+        "upright": "Curiosidade, atenção, novas ideias e sede de conhecimento.",
+        "reversed": "Superficialidade, fofoca, palavras impensadas e subestimação da situação."
+      }
+    }
+  },
+  {
+    "id": 61,
+    "slug": "knight-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Рыцарь Мечей",
+        "upright": "Действие, скорость, решительность, решительный прорыв.",
+        "reversed": "Импульсивность, опрометчивые решения, агрессия, конфликты."
+      },
+      "pt-BR": {
+        "name": "Cavaleiro de Espadas",
+        "upright": "Ação, rapidez, determinação e avanço decisivo.",
+        "reversed": "Impulsividade, decisões precipitadas, agressividade e conflitos."
+      }
+    }
+  },
+  {
+    "id": 62,
+    "slug": "queen-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Королева Мечей",
+        "upright": "Проницательность, аналитический ум, честность, независимость.",
+        "reversed": "Холодность, жесткость, манипуляции, чрезмерная критичность."
+      },
+      "pt-BR": {
+        "name": "Rainha de Espadas",
+        "upright": "Discernimento, pensamento analítico, honestidade e independência.",
+        "reversed": "Frieza, rigidez, manipulação e crítica excessiva."
+      }
+    }
+  },
+  {
+    "id": 63,
+    "slug": "king-of-swords",
+    "suite": "swords",
+    "locales": {
+      "ru": {
+        "name": "Король Мечей",
+        "upright": "Лидерство, рациональность, стратегия, справедливость.",
+        "reversed": "Тирания, холодность, бездушие, жесткость мышления."
+      },
+      "pt-BR": {
+        "name": "Rei de Espadas",
+        "upright": "Liderança, racionalidade, estratégia e justiça.",
+        "reversed": "Tirania, frieza, insensibilidade e rigidez de pensamento."
+      }
+    }
+  },
+  {
+    "id": 64,
+    "slug": "ace-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Туз Пентаклей",
+        "upright": "Новые возможности, финансовый успех, начало материального роста.",
+        "reversed": "Упущенные возможности, нестабильность, финансовые трудности."
+      },
+      "pt-BR": {
+        "name": "Ás de Ouros",
+        "upright": "Novas oportunidades, sucesso financeiro e início de crescimento material.",
+        "reversed": "Oportunidades perdidas, instabilidade e dificuldades financeiras."
+      }
+    }
+  },
+  {
+    "id": 65,
+    "slug": "two-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Двойка Пентаклей",
+        "upright": "Баланс, адаптация, гибкость в делах и финансах.",
+        "reversed": "Нарушение баланса, перегрузка, хаос в делах."
+      },
+      "pt-BR": {
+        "name": "Dois de Ouros",
+        "upright": "Equilíbrio, adaptação e flexibilidade nos negócios e nas finanças.",
+        "reversed": "Desequilíbrio, sobrecarga e desorganização."
+      }
+    }
+  },
+  {
+    "id": 66,
+    "slug": "three-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Тройка Пентаклей",
+        "upright": "Командная работа, мастерство, обучение, признание усилий.",
+        "reversed": "Отсутствие сотрудничества, низкое качество работы, недостаток навыков."
+      },
+      "pt-BR": {
+        "name": "Três de Ouros",
+        "upright": "Trabalho em equipe, domínio, aprendizado e reconhecimento do esforço.",
+        "reversed": "Falta de colaboração, trabalho de baixa qualidade e pouca habilidade."
+      }
+    }
+  },
+  {
+    "id": 67,
+    "slug": "four-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Четвёрка Пентаклей",
+        "upright": "Стабильность, сохранение ресурсов, финансовая осторожность.",
+        "reversed": "Скупость, жадность, страх потерь, застой."
+      },
+      "pt-BR": {
+        "name": "Quatro de Ouros",
+        "upright": "Estabilidade, preservação de recursos e cautela financeira.",
+        "reversed": "Avareza, ganância, medo de perder e estagnação."
+      }
+    }
+  },
+  {
+    "id": 68,
+    "slug": "five-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Пятёрка Пентаклей",
+        "upright": "Трудности, финансовые проблемы, лишения, испытания.",
+        "reversed": "Восстановление, помощь, выход из кризиса."
+      },
+      "pt-BR": {
+        "name": "Cinco de Ouros",
+        "upright": "Dificuldades, problemas financeiros, privações e provações.",
+        "reversed": "Recuperação, ajuda e saída da crise."
+      }
+    }
+  },
+  {
+    "id": 69,
+    "slug": "six-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Шестёрка Пентаклей",
+        "upright": "Щедрость, помощь, баланс между дающим и принимающим.",
+        "reversed": "Эгоизм, злоупотребление помощью, зависимость."
+      },
+      "pt-BR": {
+        "name": "Seis de Ouros",
+        "upright": "Generosidade, ajuda e equilíbrio entre dar e receber.",
+        "reversed": "Egoísmo, abuso da ajuda e dependência."
+      }
+    }
+  },
+  {
+    "id": 70,
+    "slug": "seven-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Семёрка Пентаклей",
+        "upright": "Терпение, ожидание результатов, анализ достижений.",
+        "reversed": "Нет прогресса, нетерпение, разочарование в результатах."
+      },
+      "pt-BR": {
+        "name": "Sete de Ouros",
+        "upright": "Paciência, espera por resultados e avaliação das conquistas.",
+        "reversed": "Falta de progresso, impaciência e decepção com os resultados."
+      }
+    }
+  },
+  {
+    "id": 71,
+    "slug": "eight-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Восьмёрка Пентаклей",
+        "upright": "Труд, обучение, совершенствование навыков, мастерство.",
+        "reversed": "Поверхностная работа, отсутствие дисциплины, ошибки."
+      },
+      "pt-BR": {
+        "name": "Oito de Ouros",
+        "upright": "Trabalho, aprendizado, aperfeiçoamento e domínio.",
+        "reversed": "Trabalho superficial, falta de disciplina e erros."
+      }
+    }
+  },
+  {
+    "id": 72,
+    "slug": "nine-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Девятка Пентаклей",
+        "upright": "Успех, финансовая независимость, наслаждение плодами труда.",
+        "reversed": "Материальная нестабильность, чрезмерная зависимость, гордыня."
+      },
+      "pt-BR": {
+        "name": "Nove de Ouros",
+        "upright": "Sucesso, independência financeira e prazer de colher os frutos do trabalho.",
+        "reversed": "Instabilidade material, dependência excessiva e orgulho."
+      }
+    }
+  },
+  {
+    "id": 73,
+    "slug": "ten-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Десятка Пентаклей",
+        "upright": "Материальное и семейное благополучие, наследие, стабильность.",
+        "reversed": "Разрыв семьи, финансовая нестабильность, конфликты."
+      },
+      "pt-BR": {
+        "name": "Dez de Ouros",
+        "upright": "Bem-estar material e familiar, legado e estabilidade.",
+        "reversed": "Ruptura familiar, instabilidade financeira e conflitos."
+      }
+    }
+  },
+  {
+    "id": 74,
+    "slug": "page-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Паж Пентаклей",
+        "upright": "Учёба, новые навыки, интерес к практике, первые шаги в материальной сфере.",
+        "reversed": "Незрелость, недостаток знаний, отсутствие мотивации, расточительность."
+      },
+      "pt-BR": {
+        "name": "Pajem de Ouros",
+        "upright": "Estudo, novas habilidades, interesse pela prática e primeiros passos na vida material.",
+        "reversed": "Imaturidade, pouco conhecimento, falta de motivação e desperdício."
+      }
+    }
+  },
+  {
+    "id": 75,
+    "slug": "knight-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Рыцарь Пентаклей",
+        "upright": "Ответственность, трудолюбие, постепенное продвижение, надёжность.",
+        "reversed": "Медлительность, консерватизм, нежелание меняться, упрямство."
+      },
+      "pt-BR": {
+        "name": "Cavaleiro de Ouros",
+        "upright": "Responsabilidade, dedicação, progresso gradual e confiabilidade.",
+        "reversed": "Lentidão, conservadorismo, resistência à mudança e teimosia."
+      }
+    }
+  },
+  {
+    "id": 76,
+    "slug": "queen-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Королева Пентаклей",
+        "upright": "Практичность, забота, финансовая грамотность, уют и стабильность.",
+        "reversed": "Материальная зависимость, чрезмерная заботливость, жадность."
+      },
+      "pt-BR": {
+        "name": "Rainha de Ouros",
+        "upright": "Praticidade, cuidado, educação financeira, conforto e estabilidade.",
+        "reversed": "Dependência material, excesso de cuidado e ganância."
+      }
+    }
+  },
+  {
+    "id": 77,
+    "slug": "king-of-pentacles",
+    "suite": "pentacles",
+    "locales": {
+      "ru": {
+        "name": "Король Пентаклей",
+        "upright": "Успех в бизнесе, надёжность, ответственность, финансовая власть.",
+        "reversed": "Жадность, контроль, чрезмерная строгость, консерватизм."
+      },
+      "pt-BR": {
+        "name": "Rei de Ouros",
+        "upright": "Sucesso nos negócios, confiabilidade, responsabilidade e poder financeiro.",
+        "reversed": "Ganância, controle, rigor excessivo e conservadorismo."
+      }
+    }
+  }
+]

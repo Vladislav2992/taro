@@ -1,17 +1,22 @@
+<script setup lang="ts">
+const { t } = useArcanumLocale()
+</script>
+
 <template>
   <div class="py-4 opacity-50 mt-5">
-    <ul class="flex items-center justify-center gap-2.5 mb-3 h-fit overflow-hidden">
+    <p class="text-center text-xs mb-3">{{ t('aiNotice') }}</p>
+    <ul class="flex items-center justify-center gap-2.5 mb-3 h-fit flex-wrap">
       <li class="footer-link">
         <NuxtLink to="/privacy-policy">
-          Политика <br>конфиденциальности
+          {{ t('policy') }} <br>{{ t('privacy') }}
         </NuxtLink>
       </li>
       <li class="footer-link">
-        <NuxtLink to="/oferta"> Оферта </NuxtLink>
+        <NuxtLink to="/oferta"> {{ t('offer') }} </NuxtLink>
       </li>
       <li class="footer-link">
         <NuxtLink to="/agreement">
-          Согласие <br>на&nbsp;обработку&nbsp;ПД
+          {{ t('consent') }} <br>{{ t('personalData') }}
         </NuxtLink>
       </li>
     </ul>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t, locale } = useArcanumLocale()
 import type { StarsHistoryOrder, StarsHistoryPage } from '~~/shared/types/telegram-stars-history'
 import { taroFetch } from '~/utils/taro-client'
 
@@ -17,19 +18,19 @@ let controller: AbortController | undefined
 let pagesLoaded = 0
 let dirty = false
 
-const labels = {
-  pending: 'Ожидает оплаты',
-  checkout_approved: 'Обрабатывается',
-  paid: 'Оплачено',
-  refund_pending: 'Возврат обрабатывается',
-  refunded: 'Возвращено',
-} satisfies Record<StarsHistoryOrder['status'], string>
-const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeStyle: 'short' })
-const plurals = new Intl.PluralRules('ru-RU')
+const labels = computed(() => ({
+  pending: t('pending'),
+  checkout_approved: t('processing'),
+  paid: t('paid'),
+  refund_pending: t('refundPending'),
+  refunded: t('refunded'),
+} satisfies Record<StarsHistoryOrder['status'], string>))
+const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'long', timeStyle: 'short' }))
+
 
 function creditLabel(credits: number) {
-  const form = plurals.select(credits)
-  return `${credits} ${form === 'one' ? 'расклад' : form === 'few' ? 'расклада' : 'раскладов'}`
+  const form = new Intl.PluralRules(locale.value).select(credits)
+  return `${credits} ${form === 'one' ? t('one') : form === 'few' ? t('few') : t('many')}`
 }
 
 function canCheck(order: StarsHistoryOrder) {
@@ -126,13 +127,13 @@ onMounted(() => {
   <div class="flex flex-col gap-4">
     <ClientOnly>
       <template #fallback>
-        <p class="text-center" role="status">Загружаем покупки…</p>
+        <p class="text-center" role="status">{{ t('loadingPurchases') }}</p>
       </template>
       <p v-if="!telegram.initialized.value || telegram.accountLoading.value || (loading && !items.length)" role="status">
         <UiAppPreloader />
       </p>
       <p v-else-if="!session || unauthorized" role="status">
-        {{ telegram.authError.value || 'Откройте приложение из чата с ботом Taro в Telegram, чтобы увидеть покупки.' }}
+        {{ telegram.authError.value || t('loginPurchases') }}
       </p>
       <template v-else>
         <ul v-if="items.length" class="grid gap-3">
@@ -148,20 +149,20 @@ onMounted(() => {
               <span>{{ labels[order.status] }}</span>
             </div>
             <button v-if="canCheck(order)" type="button" class="app-button mt-2" @click="openPurchase(order.orderId)">
-              Открыть заказ
+              {{ t('openOrder') }}
             </button>
           </li>
         </ul>
         <div v-else-if="!failed" class="rounded-2xl bg-white/5 p-4">
-          <p class="mb-3">У вас пока нет покупок.</p>
-          <button type="button" class="app-button app-button--primary" @click="openPurchase()">Приобрести расклады</button>
+          <p class="mb-3">{{ t('noPurchases') }}</p>
+          <button type="button" class="app-button app-button--primary" @click="openPurchase()">{{ t('buy') }}</button>
         </div>
         <div v-if="failed" class="flex flex-col items-start gap-2">
-          <p role="alert">Не удалось загрузить покупки.</p>
-          <button type="button" class="app-button" @click="load(failed)">Повторить</button>
+          <p role="alert">{{ t('loadPurchasesError') }}</p>
+          <button type="button" class="app-button" @click="load(failed)">{{ t('retry') }}</button>
         </div>
         <button v-else-if="cursor" type="button" class="app-button self-center" :disabled="loading" @click="load('next')">
-          {{ loading ? 'Загружаем…' : 'Показать ещё' }}
+          {{ loading ? t('loading') : t('more') }}
         </button>
       </template>
     </ClientOnly>

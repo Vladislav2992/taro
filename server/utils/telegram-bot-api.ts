@@ -126,9 +126,10 @@ export async function getTelegramStarTransactions(token: string, offset: number,
   return value.transactions
 }
 
-export async function sendTelegramPaymentSupport(token: string, chatId: number, contact: string, request = fetch) {
+export async function sendTelegramPaymentSupport(token: string, chatId: number, contact: string, request = fetch, pt = false) {
   await readStarsApi(token, 'sendMessage', {
     chat_id: chatId,
-    text: `Если расклады не начислились, покупка ошибочная или нужен возврат, обратитесь в поддержку: ${contact}. Если знаете номер заказа Taro (orderId), приложите его и кратко опишите проблему. Пароли и коды входа не нужны.`,
+    text: pt ? `Se os créditos não apareceram, se você comprou por engano ou precisa de um reembolso, fale com o suporte pelo contato ${contact}. Se souber o número do pedido (orderId), informe-o e descreva o problema. Não envie senhas nem códigos de acesso.`
+      : `Если расклады не начислились, покупка ошибочная или нужен возврат, обратитесь в поддержку: ${contact}. Если знаете номер заказа Taro (orderId), приложите его и кратко опишите проблему. Пароли и коды входа не нужны.`,
   }, request)
 }

@@ -1,5 +1,6 @@
 @use './vars'
 @use './fonts'
+
 html, body
   height: 100%
   background: vars.$bg-main
@@ -31,9 +32,10 @@ main
   max-width: 800px
   margin: 0 auto
   padding: 0 15px env(safe-area-inset-bottom)
-h1.title 
-  font-family: 'Gosznak', sans-serif
+h1.title
+  @include title
   font-size: clamp(20px, 5vw, 30px)
+  white-space: pre-line
 .card
   $card-radius: 8%
   width: min(100px, 23vw)
@@ -153,4 +155,4 @@ h1.title
     padding-left: 20px
 
 h2
-  font-family: "Gosznak", sans-serif
+  @include title

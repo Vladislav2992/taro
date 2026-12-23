@@ -438,9 +438,9 @@ export async function completeTelegramReadingInTransaction(
   if (await isTelegramReadingCompensated(tx, telegramId, readingId)) throw new TelegramReadingRefundedError()
   const [created] = await tx<{ telegram_id: string }[]>`
     INSERT INTO telegram_readings (reading_id, telegram_id, interpretation, generation_state, finalized_at
-      ${metadata ? tx`, spread_id, spread_name, cards` : tx``})
+      ${metadata ? tx`, locale, spread_id, spread_name, cards` : tx``})
     VALUES (${readingId}, ${telegramId}, ${interpretation}, 'completed', clock_timestamp()
-      ${metadata ? tx`, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
+      ${metadata ? tx`, ${metadata.locale ?? 'ru'}, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
     ON CONFLICT (reading_id) DO NOTHING
     RETURNING telegram_id
   `

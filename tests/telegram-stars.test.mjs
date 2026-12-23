@@ -111,9 +111,12 @@ test('order creation persists a snapshot before Telegram and reuses it on retry'
     }
     assert.match(statement, /SELECT .* FROM telegram_stars_orders/)
     assert.equal(values[0], '123')
-    return row ? [{ ...row }] : []
+    return row ? [{ ...row, locale: 'pt-BR' }] : []
   }
   const gateway = async (request) => {
+    assert.equal(request.title, '3 créditos')
+    assert.equal(request.description, 'Para explorar outras perspectivas')
+    assert.equal(request.prices[0].label, request.title)
     assert.equal(request.payload, row.order_id)
     assert.equal(request.prices[0].amount, 1)
     if (++invoiceCalls === 1) throw new Error('ambiguous response')

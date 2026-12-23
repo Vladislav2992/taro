@@ -3,6 +3,7 @@ import { taroFetch } from '../utils/taro-client'
 import type { ICard, ICardLayout } from '~~/shared/types'
 
 export const useInterpretation = () => {
+  const { t, locale } = useArcanumLocale()
   const isLoading = ref(false)
   const interpretation = ref<string | null>(null)
   const error = ref<string | null>(null)
@@ -22,12 +23,12 @@ export const useInterpretation = () => {
         body: {
           cards,
           layout,
-          question
+          question, locale: locale.value,
         }
       })
       interpretation.value = data as string
     } catch {
-      error.value = 'Ошибка при генерации интерпретации'
+      error.value = t('generationError')
     } finally {
       isLoading.value = false
     }

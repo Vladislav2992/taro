@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useArcanumLocale()
 import { mockBackend, mockBackButtonVisible, mockInvoice, mockTelegramBackButton } from './session'
 import { mockPrefix } from './backend'
 import type { MockInvoiceStatus, MockRefundOutcome, MockSettings } from './backend'
@@ -139,7 +140,7 @@ function expireReading() {
       </fieldset>
     </form>
     <div class="flex justify-end gap-2">
-      <NuxtLink v-if="route.path !== '/'" to="/" class="app-button bg-[#433a40]">К раскладам</NuxtLink>
+      <NuxtLink v-if="route.path !== '/'" to="/" class="app-button bg-[#433a40]">{{ t('spreads') }}</NuxtLink>
       <button type="button" class="app-button bg-[#433a40]" :aria-expanded="expanded" @click="toggle">DEV</button>
     </div>
   </aside>

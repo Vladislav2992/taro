@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useArcanumLocale()
 import { storeToRefs } from 'pinia'
 import { taroStorage } from '../utils/taro-client'
 import type { ICard, ICardLayout } from '~~/shared/types'
@@ -26,7 +27,7 @@ const getInterpretation = async () => {
   await generateInterpretation(
     selectedCardsList.value,
     currentSpread.value,
-    'Что означает этот расклад?'
+    t('question')
   )
 }
 
@@ -68,7 +69,7 @@ onMounted(async () => {
   if (!devReadingEnabled.value) {
     canOpenMiniApp.value = true
   } else if (!currentSpread.value || !selectedCardsList.value.length) {
-    resultError.value = 'Сначала выберите расклад и карты.'
+    resultError.value = t('chooseFirst')
   } else {
     const savedDevInterpretation = taroStorage().getItem('devInterpretation')
     if (savedDevInterpretation) {
@@ -100,31 +101,31 @@ onMounted(async () => {
         {{ telegram.authError.value }}
       </p>
       <div v-else-if="canOpenMiniApp" class="mt-5 text-center">
-        <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
-        <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
+        <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">{{ t('openApp') }}</a>
+        <p v-else>{{ t('details') }}</p>
       </div>
       <div v-if="telegram.user.value && !reading.busy.value && !reading.ready.value" class="mt-3 flex flex-wrap justify-center gap-2">
-        <button v-if="reading.canVerify.value" type="button" class="app-button" @click="reading.verify">Проверить результат</button>
+        <button v-if="reading.canVerify.value" type="button" class="app-button" @click="reading.verify">{{ t('verify') }}</button>
         <button
           v-if="reading.canRetry.value" :disabled="(telegram.balance.value ?? 0) < 1"
           type="button" class="app-button app-button--primary" @click="reading.retry"
-        >Попробовать снова</button>
+        >{{ t('again') }}</button>
         <button
           v-if="reading.canContinue.value && (telegram.balance.value ?? 0) > 0"
           type="button" class="app-button app-button--primary" @click="reading.continueReading"
-        >Начать генерацию за 1 кредит</button>
+        >{{ t('generate') }}</button>
         <button
           v-if="(reading.canRetry.value || reading.canContinue.value) && telegram.balance.value === 0"
           type="button" class="app-button" @click="starsModal = true"
-        >Пополнить баланс</button>
-        <NuxtLink to="/" class="app-button">К раскладам</NuxtLink>
+        >{{ t('topUp') }}</button>
+        <NuxtLink to="/" class="app-button">{{ t('spreads') }}</NuxtLink>
       </div>
     </template>
     <template #footer>
       <div v-if="interpretation" class="text-center">
         <NuxtLink to="/" class="flex items-center gap-3 justify-center opacity-50 hover:opacity-100 transition-opacity">
           <UiIconArrow class="rotate-180" />
-          К раскладам
+          {{ t('spreads') }}
         </NuxtLink>
       </div>
       <TelegramCreditBalance v-if="reading.ready.value" class="mt-6" />

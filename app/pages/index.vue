@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+const { t } = useArcanumLocale()
 import { taroStorage } from '../utils/taro-client'
 import { readTelegramReadingDraft } from '../utils/telegram-reading-draft'
 
@@ -19,7 +20,7 @@ const canOpenLastReading = computed(() => {
   </template>
   <StartSpread />
   <NuxtLink v-if="canOpenLastReading" to="/result" class="app-button mx-auto mb-4">
-    Открыть последний расклад
+    {{ t('lastReading') }}
   </NuxtLink>
   <ClientOnly>
     <TelegramReferralPanel />

@@ -1,10 +1,8 @@
 import type { ICard, ICardLayout } from '~~/shared/types'
 import type { SavedReadingCard } from '~~/shared/types/saved-telegram-reading'
-import deck from '~/stores/cards.json'
+import { findCard } from '~~/shared/utils/localized-catalog'
 
 export type ReadingResultCard = SavedReadingCard & { card: ICard | null }
-
-const deckById = new Map(deck.map((card) => [card.id, card]))
 
 export function resultCardsFromSelection(cards: ICard[], spread: ICardLayout | null): ReadingResultCard[] {
   return cards.map((card, index) => ({
@@ -18,7 +16,7 @@ export function resultCardsFromSelection(cards: ICard[], spread: ICardLayout | n
 
 export function resultCardsFromHistory(cards: readonly SavedReadingCard[] | null): ReadingResultCard[] {
   return (cards ?? []).map((entry) => {
-    const card = deckById.get(entry.cardId)
+    const card = findCard(entry.cardId)
     return { ...entry, card: card ? { ...card, isReversed: entry.isReversed ?? undefined } : null }
   })
 }

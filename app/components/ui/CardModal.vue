@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t, cardText } = useArcanumLocale()
 import type { ICard } from '~~/shared/types'
 
 interface ICardModalProps {
@@ -6,7 +7,8 @@ interface ICardModalProps {
   positionValue: string
 }
 
-defineProps<ICardModalProps>()
+const props = defineProps<ICardModalProps>()
+const display = computed(() => props.card && cardText(props.card))
 
 const emit = defineEmits<{
   close: []
@@ -15,22 +17,22 @@ const emit = defineEmits<{
 
 <template>
   <UiAppModal
-    v-if="card"
+    v-if="display"
    @click="emit('close')"
   >
     <div class="flex items-center justify-center max-w-1/2 mx-auto mb-4">
           <img
-            :src="card.imageUrl"
-            :alt="card.name"
-            :class="['rounded-[10px]', { 'rotate-180': card.isReversed }]"
+            :src="display.imageUrl"
+            :alt="display.name"
+            :class="['rounded-[10px]', { 'rotate-180': display.isReversed }]"
           >
         </div>
-        <div class="">Позиция карты: {{ positionValue }}</div>
+        <div class="">{{ t('position') }} {{ positionValue }}</div>
         <h2 class="text-xl font-bold">
-          {{ card.name }} <i v-if="card.isReversed" class="">перевернутая</i>
+          {{ display.name }} <i v-if="display.isReversed" class="">{{ t('reversed') }}</i>
         </h2>
 
-        {{ !card.isReversed ? card.upright : card.reversed }}
+        {{ !display.isReversed ? display.upright : display.reversed }}
   </UiAppModal>
 
 </template>

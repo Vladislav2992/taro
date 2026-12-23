@@ -1,9 +1,11 @@
 <script setup lang="ts">
+const { locale } = useArcanumLocale()
 const url = useRequestURL()
 </script>
 
 <template>
-    <div class="document">
+    <DocumentsBrazilAgreement v-if="locale === 'pt-BR'" />
+    <div v-else class="document">
         <h1 class="text-center uppercase font-bold">СОГЛАСИЕ ПОЛЬЗОВАТЕЛЯ НА ОБРАБОТКУ ПЕРСОНАЛЬНЫХ ДАННЫХ</h1>
         <h2 class="text-center">в целях получения доступа к функционалу Сервиса на Сайте</h2>
 

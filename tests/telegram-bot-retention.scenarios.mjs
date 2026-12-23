@@ -22,7 +22,7 @@ export async function testBotRetention(sql, t) {
       if (command) await handleBotCommand(sql, command, options)
     },
   })
-  const message = { chat: { type: 'private', id: 100 }, from: { id: 100 } }
+  const message = { chat: { type: 'private', id: 100 }, from: { id: 100, language_code: 'ru-RU' } }
   const command = (update_id, text) => dispatch({ update_id, message: { ...message, text } })
   const callback = (update_id, data) => dispatch({ update_id, callback_query: { id: String(update_id), message, data, from: message.from } })
   const run = (overrides = {}) => runBotNotifications(sql, {
@@ -136,5 +136,27 @@ export async function testBotRetention(sql, t) {
     assert.equal(messages.length, before + 1)
     const skipped = await sql`SELECT status FROM telegram_bot_notifications WHERE telegram_id IN ('131', '132')`
     assert.deepEqual(skipped.map(notification => notification.status), ['skipped', 'skipped'])
+  })
+
+  await t.test('PT welcome hides the RU channel and dispatch reads the current account language', async () => {
+    const send = (update_id, text) => dispatch({ update_id, message: {
+      chat: { type: 'private', id: 501 }, from: { id: 501, language_code: 'pt-PT' }, text,
+    } })
+    await send(801, '/start')
+    const welcome = messages.at(-1)
+    assert.match(welcome.text, /Boas-vindas ao Arcanum/)
+    assert.equal(welcome.reply_markup.inline_keyboard.length, 2)
+    assert.equal(welcome.reply_markup.inline_keyboard[0][0].text, '✨ Fazer uma tiragem')
+    await sql`INSERT INTO telegram_users (telegram_id, referral_code, locale, last_activity_at)
+      VALUES ('501', 'br501', 'ru', now() - interval '5 days')`
+    await send(802, '/settings')
+    assert.match(messages.at(-1).text, /напоминать/)
+    await sql`UPDATE telegram_users SET locale = 'pt-BR' WHERE telegram_id = '501'`
+    await sql`UPDATE telegram_bot_contacts SET first_started_at = now() - interval '5 days', consent = true WHERE telegram_id = '501'`
+    await nextRun()
+    assert.equal((await run({ testIds: ['501'] })).sent, 1)
+    assert.doesNotMatch(messages.at(-1).text, /[а-я]/i)
+    const [event] = await sql`SELECT locale FROM telegram_bot_analytics WHERE name = 'bot_notification_sent' AND telegram_id = '501'`
+    assert.equal(event.locale, 'pt-BR')
   })
 }

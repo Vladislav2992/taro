@@ -26,13 +26,22 @@ export function getStarsPackageDetails(packageId: unknown) {
   return packages.find((entry) => entry.packageId === packageId)
 }
 
-export function getStarsPackages(config: StarsCatalogConfig) {
+export function packageText(entry: { title: string; description: string; credits: number }, locale?: unknown) {
+  if (locale !== 'pt-BR') return { title: entry.title, description: entry.description }
+  return {
+    title: entry.credits === 1 ? '1 crédito' : `${entry.credits} créditos`,
+    description: entry.credits === 1 ? 'Para uma pergunta'
+      : entry.credits === 3 ? 'Para explorar outras perspectivas' : 'Para fazer tiragens regularmente',
+  }
+}
+
+export function getStarsPackages(config: StarsCatalogConfig, locale?: unknown) {
   return packages.map(({ packageId, title, description, credits, priceKey }) => {
     const amountXtr = positiveInteger(config[priceKey])
     if (amountXtr === null) {
       throw createError({ statusCode: 503, statusMessage: 'Telegram Stars package prices are not configured correctly' })
     }
-    return { packageId, title, description, credits, amountXtr, currency: 'XTR' as const }
+    return { packageId, ...packageText({ title, description, credits }, locale), credits, amountXtr, currency: 'XTR' as const }
   })
 }
 

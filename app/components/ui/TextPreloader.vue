@@ -1,45 +1,47 @@
 <script lang="ts" setup>
+const { t } = useArcanumLocale()
 const props = defineProps<{ message?: string }>()
 
-const loadingPhrases: string[] = [
-  'Тасуем колоду Таро',
-  'Сверяем положение звезд',
-  'Составляем натальную карту',
-  'Расшифровываем руны',
-  'Гадаем на кофейной гуще',
-  'Читаем линии судьбы',
-  'Настраиваем кристальные сферы',
-  'Подключаемся к Вселенскому разуму',
-  'Расчищаем энергетические каналы',
-  'Анализируем кармический долг',
-  'Ищем ответы в хрустальном шаре',
-  'Синхронизируем чакры',
-  'Расшифровываем послание духов',
-  'Изучаем лунные фазы',
-  'Подготавливаем магический ритуал',
-  'Настраиваем астральный компас',
-  'Читаем знаки Вселенной',
-  'Подключаемся к матрице судьбы',
-  'Активируем третий глаз',
-  'Готовим предсказание будущего',
-  'Заряжаем энергией кристаллы',
-  'Расставляем карты Ленорман',
-  'Слушаем голос интуиции',
-  'Открываем портал в будущее',
-  'Настраиваем вибрации Вселенной',
-  'Ищем скрытые знаки судьбы',
-  'Подготавливаем магический артефакт',
-  'Читаем послание из параллельного мира'
-]
+const loadingPhrases = computed(() => [
+  t('progress0'),
+  t('progress1'),
+  t('progress2'),
+  t('progress3'),
+  t('progress4'),
+  t('progress5'),
+  t('progress6'),
+  t('progress7'),
+  t('progress8'),
+  t('progress9'),
+  t('progress10'),
+  t('progress11'),
+  t('progress12'),
+  t('progress13'),
+  t('progress14'),
+  t('progress15'),
+  t('progress16'),
+  t('progress17'),
+  t('progress18'),
+  t('progress19'),
+  t('progress20'),
+  t('progress21'),
+  t('progress22'),
+  t('progress23'),
+  t('progress24'),
+  t('progress25'),
+  t('progress26'),
+  t('progress27')
+])
 
 const text = ref<string>('')
 let interval: ReturnType<typeof setInterval> | undefined
 
 const showRandomPhrase = (): void => {
-  const index = Math.floor(Math.random() * loadingPhrases.length)
-  if (loadingPhrases[index]) text.value = loadingPhrases[index]
+  const index = Math.floor(Math.random() * loadingPhrases.value.length)
+  text.value = loadingPhrases.value[index] ?? ''
 }
 
+watch(loadingPhrases, showRandomPhrase)
 onMounted(() => {
   watch(() => Boolean(props.message), (hasMessage) => {
     clearInterval(interval)

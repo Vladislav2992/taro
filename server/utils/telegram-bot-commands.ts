@@ -1,6 +1,19 @@
+import { resolveLocale } from '../../shared/utils/locale'
 import type { Sql } from 'postgres'
 import { acknowledgeBotCallback, sendBotMessage } from './telegram-bot-retention-api'
 import { channelLink, miniAppLink } from './telegram-bot-links'
+
+const welcomePt = `✨ Olá! Boas-vindas ao Arcanum.
+
+Ninguém conhece você melhor do que você. Talvez as respostas que você procura já estejam dentro de você.
+
+🃏 O Arcanum é um aplicativo de tarô que ajuda você a olhar para seus sentimentos, relacionamentos e situações da vida por uma nova perspectiva.
+
+As cartas não decidem por você. Elas ajudam a perceber o que talvez tenha passado despercebido.
+
+Escolha uma tiragem, tire suas cartas e receba uma interpretação personalizada.
+
+Talvez hoje você descubra algo novo sobre si. 🤍`
 
 const welcome = `✨ Привет! Рады тебя видеть в Arcanum.
 
@@ -46,7 +59,7 @@ export function parseBotCommand(update: Record<string, unknown>, username: strin
     const data = callback.data
     if (typeof callback.id !== 'string' || (data !== 'arcanum:settings' && data !== 'arcanum:on' && data !== 'arcanum:off')) return
     return {
-      updateId, chatId: String(chatId), kind: data === 'arcanum:settings' ? 'settings' as const : 'consent' as const,
+      updateId, chatId: String(chatId), language: record((callback ?? message)?.from)?.language_code, kind: data === 'arcanum:settings' ? 'settings' as const : 'consent' as const,
       callbackId: callback.id, consent: data === 'arcanum:on', reachable: true,
     }
   }
@@ -55,7 +68,7 @@ export function parseBotCommand(update: Record<string, unknown>, username: strin
   if (!command || (command[2] && command[2].toLowerCase() !== username.toLowerCase())) return
   const name = command[1]?.toLowerCase()
   return {
-    updateId, chatId: String(chatId), kind: name === 'start' ? 'start' as const : name === 'stop' ? 'consent' as const : 'settings' as const,
+    updateId, chatId: String(chatId), language: record((callback ?? message)?.from)?.language_code, kind: name === 'start' ? 'start' as const : name === 'stop' ? 'consent' as const : 'settings' as const,
     consent: false, reachable: true, date: message?.date,
   }
 }
@@ -73,19 +86,24 @@ export async function handleBotCommand(sql: Sql, command: NonNullable<ReturnType
     && Number.isSafeInteger(command.date) && command.date > 0 && command.date <= Date.now() / 1000
     ? new Date(command.date * 1000) : new Date(Math.floor(Date.now() / 1000) * 1000)
   const state = await sql.begin(async (tx) => {
+    const [profile] = await tx`SELECT u.locale, c.locale AS contact_locale
+      FROM (SELECT ${chatId}::text AS telegram_id) AS sender
+      LEFT JOIN telegram_users u USING (telegram_id) LEFT JOIN telegram_bot_contacts c USING (telegram_id)`
+    const locale = resolveLocale(profile?.locale, 'language' in command ? command.language : null, profile?.contact_locale)
     const [reserved] = await tx`
-      INSERT INTO telegram_bot_updates (update_id, telegram_id, started)
-      VALUES (${updateId}, ${chatId}, ${started})
+      INSERT INTO telegram_bot_updates (update_id, telegram_id, started, locale)
+      VALUES (${updateId}, ${chatId}, ${started}, ${locale})
       ON CONFLICT DO NOTHING RETURNING update_id
     `
     if (!reserved) return
     const [contact] = await tx<{ consent: boolean; consent_update_id: string | null; reachable: boolean; reachability_version: string }[]>`
       INSERT INTO telegram_bot_contacts
-        (telegram_id, chat_id, first_started_at, last_started_at, consent, consent_changed_at, consent_update_id, reachable, reachability_changed_at)
-      VALUES (${chatId}, ${chatId}, ${started ? timestamp : null}, ${started ? timestamp : null},
+        (telegram_id, chat_id, locale, first_started_at, last_started_at, consent, consent_changed_at, consent_update_id, reachable, reachability_changed_at)
+      VALUES (${chatId}, ${chatId}, ${locale}, ${started ? timestamp : null}, ${started ? timestamp : null},
         COALESCE(${consent}::boolean, false), CASE WHEN ${consent}::boolean IS NOT NULL THEN ${timestamp}::timestamptz END,
         ${consent === null ? null : updateId}, ${command.reachable}, ${timestamp})
       ON CONFLICT (telegram_id) DO UPDATE SET
+        locale = EXCLUDED.locale,
         first_started_at = LEAST(telegram_bot_contacts.first_started_at, EXCLUDED.first_started_at),
         last_started_at = GREATEST(telegram_bot_contacts.last_started_at, EXCLUDED.last_started_at),
         consent = CASE WHEN (EXCLUDED.consent_changed_at, EXCLUDED.consent_update_id) >
@@ -109,7 +127,7 @@ export async function handleBotCommand(sql: Sql, command: NonNullable<ReturnType
     if (!contact.reachable && kind === 'membership' && !command.reachable) {
       await tx`UPDATE telegram_bot_updates SET blocked = true WHERE update_id = ${updateId}`
     }
-    return contact
+    return { ...contact, pt: locale === 'pt-BR' }
   })
   if (!state || kind === 'membership') return
   if ('callbackId' in command && command.callbackId) {
@@ -117,18 +135,23 @@ export async function handleBotCommand(sql: Sql, command: NonNullable<ReturnType
   }
   if (!state.reachable) return
   const appUrl = miniAppLink(options.appUrl)
-  const channel = channelLink(options.channelUrl)
+  const { pt } = state
+  const channel = channelLink(pt ? process.env.ARCANUM_CHANNEL_PT_BR || '' : options.channelUrl)
   const buttons = started
     ? [
-        ...(appUrl ? [[{ text: '✨ Сделать расклад', url: appUrl }]] : []),
-        ...(channel ? [[{ text: 'Наш канал', url: channel }]] : []),
-        [{ text: '🔔 Настроить напоминания', callback_data: 'arcanum:settings' }],
+        ...(appUrl ? [[{ text: pt ? '✨ Fazer uma tiragem' : '✨ Сделать расклад', url: appUrl }]] : []),
+        ...(channel ? [[{ text: pt ? 'Nosso canal' : 'Наш канал', url: channel }]] : []),
+        [{ text: pt ? '🔔 Configurar lembretes' : '🔔 Настроить напоминания', callback_data: 'arcanum:settings' }],
       ]
     : [[state.consent
-        ? { text: '🔕 Отключить напоминания', callback_data: 'arcanum:off' }
-        : { text: '🔔 Включить напоминания', callback_data: 'arcanum:on' }]]
+        ? { text: pt ? '🔕 Desativar lembretes' : '🔕 Отключить напоминания', callback_data: 'arcanum:off' }
+        : { text: pt ? '🔔 Ativar lembretes' : '🔔 Включить напоминания', callback_data: 'arcanum:on' }]]
   const result = await sendBotMessage(options.token, chatId,
-    started ? welcome : kind === 'settings' ? settings : state.consent ? enabled : disabled,
+    pt ? (started ? welcomePt : kind === 'settings'
+      ? '✨ De vez em quando, o Arcanum envia mensagens sobre as cartas e lembra você de reservar um tempo para si. Em geral, no máximo uma vez a cada poucos dias.'
+      : state.consent ? '✨ Lembretes ativados. De vez em quando, vamos compartilhar algo interessante com você.'
+        : 'Lembretes desativados. O Arcanum estará aqui quando você quiser voltar. 🤍')
+      : started ? welcome : kind === 'settings' ? settings : state.consent ? enabled : disabled,
     buttons, false, options.request)
   if (started && result.status === 'sent') {
     await sql`UPDATE telegram_bot_updates SET welcome_sent_at = now() WHERE update_id = ${updateId}`

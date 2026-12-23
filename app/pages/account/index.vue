@@ -1,17 +1,18 @@
 <script setup lang="ts">
+const { t } = useArcanumLocale()
 import TelegramUserPhoto from '~/components/telegram/TelegramUserPhoto.vue'
 const isDialogopen = ref(false)
-useSeoMeta({ title: 'Личный кабинет | Taro' })
+useSeoMeta({ title: () => t('accountTitle') })
 
 const telegram = useTelegram()
 
 const route = useRoute()
-const tabs = [
-  { id: 'invite', label: 'Пригласить' },
-  { id: 'readings', label: 'Мои расклады' },
-  { id: 'purchases', label: 'Покупки' },
-] as const
-const activeTab = computed(() => tabs.find((tab) => tab.id === route.query.tab)?.id ?? 'invite')
+const tabs = computed(() => [
+  { id: 'invite', label: t('inviteTab') },
+  { id: 'readings', label: t('readingsTab') },
+  { id: 'purchases', label: t('purchasesTab') },
+] as const)
+const activeTab = computed(() => tabs.value.find((tab) => tab.id === route.query.tab)?.id ?? 'invite')
 const historyOpened = ref(false)
 const purchasesOpened = ref(false)
 watch(activeTab, (tab) => {
@@ -27,12 +28,12 @@ watch(activeTab, (tab) => {
     <header class="relative flex min-h-10 items-center justify-center px-12 text-center">
       <NuxtLink
         to="/"
-        aria-label="На главную"
+        :aria-label="t('home')"
         class="absolute left-0 -inset-y-1 flex w-11 rotate-180 items-center opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100"
       >
         <UiIconArrow aria-hidden="true" />
       </NuxtLink>
-      <h1 class="title">Личный кабинет</h1>
+      <h1 class="title">{{ t('account') }}</h1>
     </header>
 
     <ClientOnly>
@@ -43,16 +44,17 @@ watch(activeTab, (tab) => {
       <UiAppPreloader
         v-if="!telegram.initialized.value || telegram.accountLoading.value"
       />
-      <section aria-label="Профиль Telegram" class="flex items-center gap-3 rounded-2xl bg-white/5 p-4">
+      <section :aria-label="t('profile')" class="flex items-center gap-3 rounded-2xl bg-white/5 p-4">
         <TelegramUserPhoto />
       </section>
 
-      <section aria-label="Баланс" class="rounded-2xl bg-white/5 p-4">
+      <section :aria-label="t('balance')" class="rounded-2xl bg-white/5 p-4">
         <TelegramCreditBalance />
       </section>
     </ClientOnly>
 
-    <nav aria-label="Разделы личного кабинета" class="grid grid-cols-3 gap-1 rounded-2xl bg-white/5 p-1">
+    <LanguageSelect />
+    <nav :aria-label="t('sections')" class="grid grid-cols-3 gap-1 rounded-2xl bg-white/5 p-1">
       <NuxtLink
         v-for="tab in tabs"
         :key="tab.id"
@@ -67,16 +69,16 @@ watch(activeTab, (tab) => {
 
     <ClientOnly v-if="activeTab === 'invite'">
       <TelegramReferralShare v-if="telegram.user.value" borderless />
-      <p v-else class="text-sm text-white/75">Приглашения доступны после входа через Telegram.</p>
+      <p v-else class="text-sm text-white/75">{{ t('loginInvite') }}</p>
     </ClientOnly>
     <AccountReadingHistory v-if="historyOpened" v-show="activeTab === 'readings'" />
     <AccountPurchaseHistory v-if="purchasesOpened" v-show="activeTab === 'purchases'" :active="activeTab === 'purchases'" />
 
     <div class="dialog rounded-2xl bg-white/5">
-      <button class="cursor-pointer p-3.5 w-full text-left" @click="isDialogopen = !isDialogopen">Поддержка</button>
+      <button class="cursor-pointer p-3.5 w-full text-left" @click="isDialogopen = !isDialogopen">{{ t('support') }}</button>
       <div :class="['dialog__content px-3.5 pb-3.5 text-sm text-white/75', { 'opened' : isDialogopen }]">
         <div class="overflow-hidden">
-          По вопросам оплаты отправьте <code>/paysupport</code> в чате с ботом Taro.
+          {{ t('paymentHelp') }} <code>/paysupport</code> {{ t('inChat') }}
         </div>
       </div>
     </div>
