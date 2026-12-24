@@ -169,7 +169,9 @@ test(retentionOnly ? 'Telegram bot retention on an isolated PostgreSQL schema'
       await applySqlFile('migrations/20261212_telegram_bot_retention.sql')
       await applySqlFile('migrations/20261212_telegram_bot_retention.sql')
       await applySqlFile('migrations/20261223_locale.sql')
+      await applySqlFile('migrations/20261224_reading_debit_locale.sql')
       await applySqlFile('migrations/20261223_locale.sql')
+      await applySqlFile('migrations/20261224_reading_debit_locale.sql')
       const { testBotRetention } = await import('./telegram-bot-retention.scenarios.mjs')
       const retentionDb = postgres(testDatabaseUrl, {
         max: 4, prepare: false, connect_timeout: 10, connection: { search_path: schema },
@@ -188,6 +190,7 @@ test(retentionOnly ? 'Telegram bot retention on an isolated PostgreSQL schema'
       }
       await applySqlFile('migrations/20261212_telegram_bot_retention.sql')
       await applySqlFile('migrations/20261223_locale.sql')
+      await applySqlFile('migrations/20261224_reading_debit_locale.sql')
       if (focused) {
         await applySqlFile('migrations/20261205_telegram_stars_refunds.sql')
         await applyGenerationMigration()
@@ -267,6 +270,7 @@ test(retentionOnly ? 'Telegram bot retention on an isolated PostgreSQL schema'
       }
       await applySqlFile('migrations/20261212_telegram_bot_retention.sql')
       await applySqlFile('migrations/20261223_locale.sql')
+      await applySqlFile('migrations/20261224_reading_debit_locale.sql')
       const beforeStars = await readLegacyRows()
       assert.ok(beforeStars.users.every(user => user.locale === 'ru'))
       assert.ok(beforeStars.readings.every(row => row.locale === 'ru'))

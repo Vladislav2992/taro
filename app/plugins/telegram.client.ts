@@ -24,6 +24,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       || hashParams.has('tgWebAppVersion')
 
     if (isTelegramLaunch) {
+      locale.value = resolveLocale(null, webApp.initDataUnsafe?.user?.language_code, navigator.language, fallback.value)
       telegram.isTelegram.value = true
       webApp.ready?.()
       webApp.expand?.()

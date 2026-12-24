@@ -1,6 +1,7 @@
 <script setup lang="ts">
-const { t } = useArcanumLocale()
 import TelegramUserPhoto from '~/components/telegram/TelegramUserPhoto.vue'
+
+const { t } = useArcanumLocale()
 const isDialogopen = ref(false)
 useSeoMeta({ title: () => t('accountTitle') })
 
@@ -53,7 +54,6 @@ watch(activeTab, (tab) => {
       </section>
     </ClientOnly>
 
-    <LanguageSelect />
     <nav :aria-label="t('sections')" class="grid grid-cols-3 gap-1 rounded-2xl bg-white/5 p-1">
       <NuxtLink
         v-for="tab in tabs"

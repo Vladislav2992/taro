@@ -16,6 +16,7 @@ interface TelegramWebApp {
   initDataUnsafe?: {
     user?: {
       id: number
+      language_code?: string
       first_name?: string
       last_name?: string
       username?: string
@@ -110,6 +111,8 @@ export const useTelegram = () => {
     try {
       const response = await taroFetch<{ locale?: string; user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
         method: 'POST',
+        timeout: 8_000,
+        retry: 0,
         body: { initData: requestInitData, browser: navigator.language },
       })
       if (initData.value !== requestInitData) return false

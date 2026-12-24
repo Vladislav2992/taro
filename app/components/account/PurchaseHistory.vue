@@ -1,8 +1,8 @@
 <script setup lang="ts">
-const { t, locale } = useArcanumLocale()
-import type { StarsHistoryOrder, StarsHistoryPage } from '~~/shared/types/telegram-stars-history'
 import { taroFetch } from '~/utils/taro-client'
+import type { StarsHistoryOrder, StarsHistoryPage } from '~~/shared/types/telegram-stars-history'
 
+const { t, locale } = useArcanumLocale()
 const props = defineProps<{ active: boolean }>()
 const telegram = useTelegram()
 const starsModal = useTelegramStarsModal()

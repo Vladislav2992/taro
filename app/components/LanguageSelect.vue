@@ -33,7 +33,7 @@ async function save(event: Event) {
 
 <template>
   <label v-if="telegram.user.value" class="flex flex-wrap items-center justify-between gap-2 py-3">
-    {{ t('language') }}
+    <!-- {{ t('language') }} -->
     <select :value="locale" class="rounded-lg bg-black/40 p-2" :disabled="busy || telegram.accountRefreshing.value" @change="save">
       <option value="ru">Русский</option>
       <option value="pt-BR">Português (Brasil)</option>

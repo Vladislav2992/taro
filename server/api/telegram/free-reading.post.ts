@@ -108,6 +108,23 @@ export default defineEventHandler(async (event) => {
   if (!selection) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid spread or card selection' })
   }
+  if (config.telegramManagedGenerationEnabled !== true) {
+    try {
+      const debit = await applyTelegramCredit(sql, user.id, -1, 'free_credit_spend', `spend:${user.id}:${readingId}`, readingId)
+      locale = debit.readingLocale ?? 'ru'
+    } catch (error) {
+      rethrowReadingConflict(error)
+      if (error instanceof TelegramCreditBalanceError) {
+        throw createError({
+          statusCode: 409,
+          statusMessage: 'No free readings remain',
+          data: { readingState: 'insufficient_credit' },
+        })
+      }
+      throw error
+    }
+  }
+
   const layout = localLayout(selection.layout, locale)
   const cards = selection.cards.map(card => localCard(card, locale))
   const metadata = { ...snapshotReadingMetadata(layout, cards), locale }
@@ -124,20 +141,6 @@ export default defineEventHandler(async (event) => {
       return rethrowManagedReadingError(error, 'run_managed_attempt', readingId)
     }
     return respond(outcome)
-  }
-
-  try {
-    await applyTelegramCredit(sql, user.id, -1, 'free_credit_spend', `spend:${user.id}:${readingId}`, readingId)
-  } catch (error) {
-    rethrowReadingConflict(error)
-    if (error instanceof TelegramCreditBalanceError) {
-      throw createError({
-        statusCode: 409,
-        statusMessage: 'No free readings remain',
-        data: { readingState: 'insufficient_credit' },
-      })
-    }
-    throw error
   }
 
   let databaseBeforeGenerationMs: number | null = null
@@ -172,8 +175,8 @@ export default defineEventHandler(async (event) => {
       const generationStartedAt = performance.now()
       try {
         interpretation = await generateDeepSeekInterpretation(
-          selection.cards,
-          selection.layout,
+          cards,
+          layout,
           question,
           { locale, timeoutMs: TELEGRAM_READING_AI_TIMEOUT_MS, signal: lockSignal },
         )
