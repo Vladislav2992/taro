@@ -1,6 +1,7 @@
 import { isDevReadingEnabled } from '../../server/utils/dev-reading'
 
 export default defineNuxtPlugin(() => {
+  useState('locale-fallback', () => process.env.ARCANUM_FALLBACK_LOCALE === 'ru' ? 'ru' : 'pt-BR')
   const config = useRuntimeConfig()
   const username = String(config.telegramBotUsername || process.env.TELEGRAM_BOT_USERNAME || '')
     .replace(/^@/, '')

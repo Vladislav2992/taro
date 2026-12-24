@@ -4,12 +4,13 @@ import type { Sql } from 'postgres'
 import { starsHistoryPageSize, starsOrderIdPattern } from '../../shared/types/telegram-stars-history'
 import type { StarsHistoryOrder, StarsHistoryPage } from '../../shared/types/telegram-stars-history'
 import type { StarsInvoiceRequest } from './telegram-bot-api'
-import { getStarsOrderTtlMinutes, getStarsPackageDetails, getStarsPackages } from './telegram-stars-packages'
+import { packageText, getStarsOrderTtlMinutes, getStarsPackageDetails, getStarsPackages } from './telegram-stars-packages'
 import type { StarsCatalogConfig, StarsPackageId } from './telegram-stars-packages'
 
 type StarsOrderStatus = 'pending' | 'checkout_approved' | 'paid' | 'expired' | 'refund_pending' | 'refunded'
 
 interface StarsOrderRow {
+  locale?: string
   order_id: string
   package_id: string
   credits: number
@@ -108,7 +109,7 @@ export async function listStarsOrderHistory(sql: Sql, telegramId: string, cursor
 
 async function findOrderByRequest(sql: Sql, telegramId: string, requestKey: string) {
   const [order] = await sql<StarsOrderRow[]>`
-    SELECT *, clock_timestamp() AS read_at FROM telegram_stars_orders
+    SELECT *, clock_timestamp() AS read_at, (SELECT locale FROM telegram_users u WHERE u.telegram_id = o.telegram_id) AS locale FROM telegram_stars_orders o
     WHERE telegram_id = ${telegramId} AND request_key = ${requestKey}
   `
   return order
@@ -146,13 +147,14 @@ export async function createStarsOrder(
   if (getOrderStatus(order) !== 'pending' || order.invoice_url) return serializeOrder(order)
 
   // The insert has committed. An ambiguous response can leave another external link with the same payload.
+  const copy = packageText(details, order.locale)
   const link = await createInvoice({
-    title: details.title,
-    description: details.description,
+    title: copy.title,
+    description: copy.description,
     payload: order.order_id,
     currency: order.currency,
     provider_token: '',
-    prices: [{ label: details.title, amount: order.amount_xtr }],
+    prices: [{ label: copy.title, amount: order.amount_xtr }],
   })
   // Keep the first persisted link. A changed state or elapsed TTL prevents storing a late link.
   await sql`

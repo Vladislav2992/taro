@@ -1,11 +1,12 @@
 <script lang="ts" setup>
+const { t } = useArcanumLocale()
 const route = useRoute()
 
 useSeoMeta({
-  title: 'Таро Гадание Онлайн | Расклады на любовь, работу и будущее',
-  description: 'Точные онлайн расклады на картах Таро. Получите ответ на свой вопрос. Гадание на любовь, отношения, карьеру и будущее. Профессиональные толкования.',
-  ogTitle: 'Таро Гадание Онлайн - Получите Ответ Судьбы',
-  ogDescription: 'Онлайн расклады на картах Таро. Узнайте что ждет вас в будущем.',
+  title: () => t('seoTitle'),
+  description: () => t('seoDescription'),
+  ogTitle: () => t('ogTitle'),
+  ogDescription: () => t('ogDescription'),
   ogImage: '/images/tarot-og-image.jpg',
   twitterCard: 'summary_large_image',
 })

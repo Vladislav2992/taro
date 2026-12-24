@@ -1,3 +1,4 @@
+import { localCard, localLayout } from '../../shared/utils/localized-catalog'
 import type { ICard, ICardLayout } from '~~/shared/types'
 import { generateDeepSeekInterpretation } from '~~/server/utils/deepseek'
 import { isDevReadingEnabled } from '~~/server/utils/dev-reading'
@@ -11,6 +12,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<{
     cards:ICard[],
     layout: ICardLayout,
+    locale?: unknown
     question: string
   }>(event)
 
@@ -23,10 +25,11 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
+    const locale = body.locale === 'pt-BR' ? 'pt-BR' : 'ru'
     const interpretation = await generateDeepSeekInterpretation(
-      selection.cards,
-      selection.layout,
-      body.question
+      selection.cards.map(card => localCard(card, locale)),
+      localLayout(selection.layout, locale),
+      body.question, { locale }
     )
     return interpretation
   }

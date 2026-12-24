@@ -81,6 +81,7 @@ function delay(ms: number, signal: AbortSignal) {
 
 // The app-level dialog mounts this workflow once. Other screens only open the dialog.
 export function useTelegramStars() {
+  const { t, locale } = useArcanumLocale()
   const telegram = useTelegram()
   const opened = useTelegramStarsModal()
   const history = useTelegramStarsHistoryState()
@@ -159,14 +160,14 @@ export function useTelegramStars() {
     error.value = ''
     const request = async <T extends object>(path: string, options?: { method: 'POST'; body: { packageId: string; requestKey: string } }, signal = controller.signal) => {
       const data = await taroFetch<T>(`${api}${path}`, {
-        ...options, signal, timeout: 10_000, retry: 0, headers: { 'x-telegram-init-data': initData },
+        ...options, signal, timeout: 10_000, retry: 0, headers: { 'x-telegram-init-data': initData, 'x-arcanum-locale': locale.value },
       })
       controller.signal.throwIfAborted()
       signal.throwIfAborted()
       return data as T
     }
     return work({ userId, signal: controller.signal, request }).catch(() => {
-      if (!controller.signal.aborted) error.value = 'Не удалось завершить запрос. Можно повторить проверку или вернуться позже.'
+      if (!controller.signal.aborted) error.value = t('requestError')
     }).finally(() => {
       if (operation === controller) {
         phase.value = null
@@ -324,7 +325,7 @@ export function useTelegramStars() {
     let url: URL | undefined
     try { url = new URL(value.invoiceUrl) } catch { /* Treat a malformed link as unavailable. */ }
     if (!sdk?.openInvoice || !url || url.origin !== 'https://t.me' || url.username || url.password || url.pathname === '/') {
-      error.value = 'Не удалось открыть счёт. Обновите Telegram и попробуйте снова.'
+      error.value = t('updateTelegram')
       return
     }
     save({ ...attempt.value, invoiceOpened: true, orderId: value.orderId }, userId)
@@ -351,7 +352,7 @@ export function useTelegramStars() {
     } catch {
       clearInvoice()
       trace('invoice_open_error', { orderId: value.orderId })
-      error.value = 'Не удалось открыть счёт. Проверьте состояние заказа.'
+      error.value = t('invoiceError')
     }
   }
 
@@ -359,7 +360,7 @@ export function useTelegramStars() {
     const reuse = canResume.value && attempt.value?.packageId === packageId
     if (!(reuse || (canStart.value && (!needsWarning.value || separatePurchase.value)))) return
     if (!getInvoiceSdk()) {
-      error.value = 'Не удалось открыть счёт. Обновите Telegram и попробуйте снова.'
+      error.value = t('updateTelegram')
       return
     }
     return run('creating', async ({ userId, request, signal }) => {

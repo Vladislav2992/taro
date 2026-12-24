@@ -1,10 +1,10 @@
-import { ref } from 'vue'
+import { computed } from 'vue'
 import { defineStore } from 'pinia'
-import type { ICard } from '~~/shared/types'
-import cardsList from './cards.json'
+import { localizedDeck } from '~~/shared/utils/localized-catalog'
 
 export const useCardsStore = defineStore('cards', () => {
-  const cards = ref<ICard[]>(cardsList)
+  const { locale } = useArcanumLocale()
+  const cards = computed(() => localizedDeck(locale.value))
 
   return { cards }
 })

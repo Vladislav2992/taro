@@ -1,3 +1,5 @@
+import { localCard, localLayout } from '../../../shared/utils/localized-catalog'
+import type { Locale } from '../../../shared/utils/locale'
 import type { ICard, ICardLayout } from '~~/shared/types'
 import { snapshotReadingMetadata } from '../../../shared/utils/saved-reading-metadata'
 import { generateDeepSeekInterpretation } from '../../utils/deepseek'
@@ -84,10 +86,12 @@ export default defineEventHandler(async (event) => {
     return outcome
   }
 
+  let locale: Locale = 'ru'
   let stored: Awaited<ReturnType<typeof getTelegramReadingOutcome>>
   let lookupPhase = 'update_last_activity'
   try {
-    await sql`UPDATE telegram_users SET last_activity_at = NOW() WHERE telegram_id = ${user.id}`
+    const [profile] = await sql`UPDATE telegram_users SET last_activity_at = NOW() WHERE telegram_id = ${user.id} RETURNING locale`
+    if (profile?.locale === 'pt-BR') locale = 'pt-BR'
     lookupPhase = 'read_existing_outcome'
     stored = await getTelegramReadingOutcome(sql, user.id, readingId)
   } catch (error) {
@@ -104,32 +108,39 @@ export default defineEventHandler(async (event) => {
   if (!selection) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid spread or card selection' })
   }
-  const metadata = snapshotReadingMetadata(selection.layout, selection.cards)
+  if (config.telegramManagedGenerationEnabled !== true) {
+    try {
+      const debit = await applyTelegramCredit(sql, user.id, -1, 'free_credit_spend', `spend:${user.id}:${readingId}`, readingId)
+      locale = debit.readingLocale ?? 'ru'
+    } catch (error) {
+      rethrowReadingConflict(error)
+      if (error instanceof TelegramCreditBalanceError) {
+        throw createError({
+          statusCode: 409,
+          statusMessage: 'No free readings remain',
+          data: { readingState: 'insufficient_credit' },
+        })
+      }
+      throw error
+    }
+  }
+
+  const layout = localLayout(selection.layout, locale)
+  const cards = selection.cards.map(card => localCard(card, locale))
+  const metadata = { ...snapshotReadingMetadata(layout, cards), locale }
+  const question = typeof body.question === 'string' && body.question !== 'Что означает этот расклад?'
+    ? body.question : locale === 'pt-BR' ? 'O que significa esta tiragem?' : 'Что означает этот расклад?'
 
   if (config.telegramManagedGenerationEnabled === true) {
     let outcome: Awaited<ReturnType<typeof runTelegramReadingAttempt>>
     try {
       outcome = await runTelegramReadingAttempt(sql, user.id, readingId, (timeoutMs) =>
-        generateDeepSeekInterpretation(selection.cards, selection.layout,
-          typeof body.question === 'string' ? body.question : 'Что означает этот расклад?', { timeoutMs }), metadata)
+        generateDeepSeekInterpretation(cards, layout,
+          question, { timeoutMs, locale }), metadata)
     } catch (error) {
       return rethrowManagedReadingError(error, 'run_managed_attempt', readingId)
     }
     return respond(outcome)
-  }
-
-  try {
-    await applyTelegramCredit(sql, user.id, -1, 'free_credit_spend', `spend:${user.id}:${readingId}`, readingId)
-  } catch (error) {
-    rethrowReadingConflict(error)
-    if (error instanceof TelegramCreditBalanceError) {
-      throw createError({
-        statusCode: 409,
-        statusMessage: 'No free readings remain',
-        data: { readingState: 'insufficient_credit' },
-      })
-    }
-    throw error
   }
 
   let databaseBeforeGenerationMs: number | null = null
@@ -164,10 +175,10 @@ export default defineEventHandler(async (event) => {
       const generationStartedAt = performance.now()
       try {
         interpretation = await generateDeepSeekInterpretation(
-          selection.cards,
-          selection.layout,
-          typeof body.question === 'string' ? body.question : 'Что означает этот расклад?',
-          { timeoutMs: TELEGRAM_READING_AI_TIMEOUT_MS, signal: lockSignal },
+          cards,
+          layout,
+          question,
+          { locale, timeoutMs: TELEGRAM_READING_AI_TIMEOUT_MS, signal: lockSignal },
         )
       } catch (error) {
         generationDurationMs = Math.round(performance.now() - generationStartedAt)
@@ -235,6 +246,7 @@ export default defineEventHandler(async (event) => {
 
   const outcome = lockedResult.value
   console.info('Telegram free reading timing', {
+    locale,
     readingId,
     databaseBeforeGenerationMs,
     generationDurationMs,

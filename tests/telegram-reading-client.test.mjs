@@ -1,3 +1,4 @@
+import ru from '../shared/data/ui.ru.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
@@ -25,6 +26,7 @@ test('first start, reload, terminal retry, stale response and purchase use separ
   const data = new Map()
   const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }
   const globals = {
+    useArcanumLocale: () => ({ t: key => ru[key] }),
     ref, computed, watch, shallowRef, localStorage: storage, window: new EventTarget(),
     document: Object.assign(new EventTarget(), { visibilityState: 'visible' }),
     onBeforeUnmount: (fn) => mounts.push(fn),
@@ -133,6 +135,6 @@ test('status polling honors retry hints and cancellation, then stops on terminal
     signal: controller.signal, onProcessing: () => controller.abort(),
   })
   await assert.rejects(polling, { name: 'AbortError' })
-  assert.match(readingCreditMessage('skipped_refunded'), /не начислен/)
-  assert.match(readingCreditMessage('unconfirmed'), /пока не подтверждено/)
+  assert.match(readingCreditMessage('skipped_refunded', key => ru[key]), /не начислен/)
+  assert.match(readingCreditMessage('unconfirmed', key => ru[key]), /пока не подтверждено/)
 })

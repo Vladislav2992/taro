@@ -19,6 +19,7 @@ interface ReadingResponse {
 }
 
 export function useTelegramResultReading(interpretation: Ref<string | null>, showDraft: (draft: TelegramReadingDraft | null) => void) {
+  const { t } = useArcanumLocale()
   const telegram = useTelegram()
   const draft = shallowRef<TelegramReadingDraft | null>(null)
   const readingId = ref('')
@@ -50,18 +51,18 @@ export function useTelegramResultReading(interpretation: Ref<string | null>, sho
     } else if (result.status === 'failed') {
       const credit = result.creditOutcome ?? 'unconfirmed'
       if (credit === 'unconfirmed') state.value = 'unknown'
-      message.value = `Не удалось завершить расклад. ${readingCreditMessage(credit)}`
+      message.value = `${t('unfinished')} ${readingCreditMessage(credit, t)}`
       if (typeof result.freeReadingsBalance === 'number') telegram.balance.value = result.freeReadingsBalance
     } else if (result.status === 'legacy_pending') {
-      message.value = 'Старая попытка ещё не закрыта. Проверьте результат позже или обратитесь в поддержку.'
+      message.value = t('legacy')
     } else if (result.status === 'not_found') {
       if (draft.value?.needsCredit) state.value = 'insufficient_credit'
       message.value = state.value === 'insufficient_credit'
-        ? 'Для этого расклада нужен один кредит. Карты сохранены.'
-        : 'Сохранённая попытка пока не найдена.'
+        ? t('insufficient')
+        : t('missingAttempt')
     } else {
       state.value = 'unknown'
-      message.value = 'Не удалось подтвердить результат. Проверьте его позже.'
+      message.value = t('resultError')
     }
   }
 
@@ -74,7 +75,7 @@ export function useTelegramResultReading(interpretation: Ref<string | null>, sho
     active = controller
     busy.value = true
     message.value = ''
-    loadingMessage.value = start ? '' : 'Проверяем расклад'
+    loadingMessage.value = start ? '' : t('checkReading')
     const isCurrent = () => !controller.signal.aborted && !disposed && telegram.user.value?.id === owner
       && telegram.initData.value === initData && readingId.value === id
     const options = { method: 'POST' as const, signal: controller.signal, retry: 0, headers: { 'x-telegram-init-data': initData } }
@@ -86,7 +87,7 @@ export function useTelegramResultReading(interpretation: Ref<string | null>, sho
         const { cards, layout } = selection
         try {
           const result = await taroFetch<ReadingResponse>('/api/telegram/free-reading', {
-            ...options, body: { readingId: id, cards, layout, question: 'Что означает этот расклад?' },
+            ...options, body: { readingId: id, cards, layout },
           })
           if (!isCurrent()) return
           if (result.status === 'completed') return applyOutcome(result, owner)
@@ -97,7 +98,7 @@ export function useTelegramResultReading(interpretation: Ref<string | null>, sho
             draft.value = waitingForCredit
             saveTelegramReadingDraft(taroStorage(), owner, waitingForCredit)
             state.value = 'insufficient_credit'
-            message.value = 'Для этого расклада нужен один кредит. Карты сохранены.'
+            message.value = t('insufficient')
             void telegram.refreshAccount()
             return
           }
@@ -107,8 +108,8 @@ export function useTelegramResultReading(interpretation: Ref<string | null>, sho
         () => taroFetch<ReadingResponse>(`/api/telegram/readings/${encodeURIComponent(id)}/recover`, { ...options, timeout: 8000 }),
         {
           signal: controller.signal,
-          onProcessing: () => { if (isCurrent()) loadingMessage.value = 'Расклад ещё обрабатывается' },
-          onRetry: () => { if (isCurrent()) loadingMessage.value = 'Проверяем расклад' },
+          onProcessing: () => { if (isCurrent()) loadingMessage.value = t('generating') },
+          onRetry: () => { if (isCurrent()) loadingMessage.value = t('checkReading') },
         },
       )
       if (isCurrent()) applyOutcome(result, owner)
@@ -116,8 +117,8 @@ export function useTelegramResultReading(interpretation: Ref<string | null>, sho
       if (!isCurrent()) return
       state.value = error instanceof TelegramReadingStillProcessingError ? 'processing' : 'unknown'
       message.value = state.value === 'processing'
-        ? 'Расклад ещё обрабатывается. Можно вернуться к нему позже.'
-        : 'Не удалось подтвердить результат. Проверьте его позже.'
+        ? t('stillProcessing')
+        : t('resultError')
     } finally {
       if (active === controller) {
         active = undefined
@@ -143,7 +144,7 @@ export function useTelegramResultReading(interpretation: Ref<string | null>, sho
       if (layout && Array.isArray(cards)) legacyDraft = { layout, cards, readingId: readingId.value }
     }
     if (readingId.value) void run(consumeTelegramReadingStart(owner, readingId.value))
-    else message.value = 'Выберите расклад и карты в Mini App.'
+    else message.value = t('selectCards')
   }
 
   function readyReset() {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useArcanumLocale()
 interface IAgreementsProps {
   disabled?: boolean
   error?: boolean
@@ -54,7 +55,7 @@ const requestReading = () => {
   <div class="flex flex-col gap-4">
     <div class="text-center">
       <template v-if="telegramFree"
-        >Доступно раскладов: {{ telegramBalance ?? '…' }}</template
+        >{{ t('available') }} {{ telegramBalance ?? '…' }}</template
       >
     </div>
 
@@ -67,17 +68,17 @@ const requestReading = () => {
       {{
         telegramFree
           ? telegramBalance === 0
-            ? 'Пополнить баланс'
-            : 'Получить расклад'
-          : 'Получить интерпретацию'
+            ? t('topUp')
+            : t('getReading')
+          : t('interpret')
       }}
     </button>
     <div class="text-center text-sm opacity-70">
-      Нажмите на карту, чтобы узнать её значение<br>
-      или получите развернутое трактование от ИИ
+      {{ t('tapCard') }}<br>
+      {{ t('aiDetail') }}
     </div>
     <div v-if="error" class="text-red-500 text-center">
-      Что-то случилось, попробуйте ещё раз
+      {{ t('genericError') }}
     </div>
   </div>
 

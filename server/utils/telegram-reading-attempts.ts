@@ -88,9 +88,9 @@ async function reserveAttempt(sql: Sql, key: ReadingOwner, metadata?: SavedReadi
 
     const [claimed] = await tx`
       INSERT INTO telegram_readings (reading_id, telegram_id, generation_state, generation_owner, lease_expires_at
-        ${metadata ? tx`, spread_id, spread_name, cards` : tx``})
+        ${metadata ? tx`, locale, spread_id, spread_name, cards` : tx``})
       VALUES (${readingId}, ${telegramId}, 'processing', ${token}, clock_timestamp() + ${LEASE_SECONDS} * interval '1 second'
-        ${metadata ? tx`, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
+        ${metadata ? tx`, ${metadata.locale ?? 'ru'}, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
       ON CONFLICT (reading_id) DO NOTHING
       RETURNING reading_id
     `

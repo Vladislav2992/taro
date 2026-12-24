@@ -3,7 +3,7 @@ import fs from 'fs'
 import path from 'path'
 
 async function convertImages() {
-  const sourceDir = './public/cards'
+  const sourceDir = './public/cards/pt'
   const files = fs.readdirSync(sourceDir)
   
   for (const file of files) {

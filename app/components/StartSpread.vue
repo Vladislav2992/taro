@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { findCard } from '~~/shared/utils/localized-catalog'
+const { t, layoutText, locale } = useArcanumLocale()
+const previews = computed(() => [0, 3, 5].map(id => findCard(id, locale.value)!))
 import { ref } from 'vue'
 import type { ICardLayout } from '~~/shared/types'
 import { layouts } from '~~/shared/data/layout-catalog'
@@ -16,15 +19,13 @@ const choiseSpread = (spread: ICardLayout) => {
 <template>
   <div class="mb-4">
     <div class="flex items-center justify-center gap-2 mb-8">
-      <img src="/cards/fool.avif" alt="" class="preview-card">
-      <img src="/cards/empress.avif" alt="" class="preview-card">
-      <img src="/cards/hierophant.avif" alt="" class="preview-card">
+      <img v-for="card in previews" :key="card.id" :src="card.imageUrl" alt="" class="preview-card">
     </div>
 
-    <h1 class="title uppercase font-bold text-3xl text-center mb-6">Раскрой тайны своего пути <br>Спроси у карт</h1>
+    <h1 class="title uppercase font-bold text-3xl text-center mb-6">{{ t('headline') }} <br>{{ t('tagline') }}</h1>
 
     <p class="text-center mb-5">
-      Выберите расклад, чтобы начать путешествие к самопознанию.
+      {{ t('choose') }}
     </p>
     <div class="flex flex-wrap justify-center gap-2 mb-5">
       <button
@@ -35,19 +36,19 @@ const choiseSpread = (spread: ICardLayout) => {
         :class="['spread-option', { focused : layout.id === focusedSpread }]"
         @click="choiseSpread(layout)"
       >
-        {{ layout.name }}
+        {{ layoutText(layout).name }}
       </button>
     </div>
 
     <div v-if="currentSpread" class="description">
       <div class="mb-5 text-center">
-        {{ currentSpread.description }}
+        {{ layoutText(currentSpread).description }}
       </div>
       <NuxtLink 
         :to="`/spreads/${currentSpread.id}`"
         class="flex items-center justify-center gap-2 opacity-50 hover:opacity-100 transition-opacity"
         >
-        Начать <UiIconArrow />
+        {{ t('start') }} <UiIconArrow />
       </NuxtLink>
     </div>
   </div>

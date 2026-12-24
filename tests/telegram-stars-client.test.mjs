@@ -1,3 +1,4 @@
+import ru from '../shared/data/ui.ru.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as tick } from 'node:timers/promises'
@@ -21,6 +22,7 @@ function setup(t, { fetchOrder, storage = new Map(), useSdk = true } = {}) {
   let statusFailure
   telegram.refreshAccount = () => refresh()
   const globals = {
+    useArcanumLocale: () => ({ locale: ref('ru'), t: key => ru[key] }),
     useTelegram: () => telegram,
     useState: (key) => key === 'telegram-stars-history' ? history : opened,
     localStorage: {

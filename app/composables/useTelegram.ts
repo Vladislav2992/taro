@@ -1,3 +1,4 @@
+import { isLocale } from '../../shared/utils/locale'
 import { taroFetch } from '../utils/taro-client'
 interface TelegramUser {
   id: string
@@ -15,6 +16,7 @@ interface TelegramWebApp {
   initDataUnsafe?: {
     user?: {
       id: number
+      language_code?: string
       first_name?: string
       last_name?: string
       username?: string
@@ -38,6 +40,7 @@ interface TelegramWebApp {
 type TelegramInvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending'
 
 export const useTelegram = () => {
+  const { t, locale, revision } = useArcanumLocale()
   const isTelegram = useState('telegram-is-telegram', () => false)
   const initialized = useState('telegram-initialized', () => false)
   const initData = useState('telegram-init-data', () => '')
@@ -93,7 +96,7 @@ export const useTelegram = () => {
       })
       if (isCurrent()) referralData.value = data
     } catch {
-      if (isCurrent()) referralError.value = 'Не удалось загрузить приглашения.'
+      if (isCurrent()) referralError.value = t('inviteError')
     } finally {
       if (isCurrent()) referralLoading.value = false
     }
@@ -103,20 +106,24 @@ export const useTelegram = () => {
     if (!import.meta.client || !initData.value || accountRefreshing.value) return false
 
     const requestInitData = initData.value
+    const languageRevision = revision.value
     accountRefreshing.value = true
     try {
-      const response = await taroFetch<{ user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
+      const response = await taroFetch<{ locale?: string; user: TelegramUser; freeReadingsBalance: number }>('/api/auth/telegram', {
         method: 'POST',
-        body: { initData: requestInitData },
+        timeout: 8_000,
+        retry: 0,
+        body: { initData: requestInitData, browser: navigator.language },
       })
       if (initData.value !== requestInitData) return false
+      if (revision.value === languageRevision && isLocale(response.locale)) locale.value = response.locale
       user.value = response.user
       balance.value = response.freeReadingsBalance
       authError.value = null
       void refreshReferralData()
       return true
     } catch {
-      if (initData.value === requestInitData) authError.value = 'Не удалось обновить данные Telegram.'
+      if (initData.value === requestInitData) authError.value = t('telegramError')
       return false
     } finally {
       if (initData.value === requestInitData) accountRefreshing.value = false
@@ -140,7 +147,7 @@ export const useTelegram = () => {
     user,
     balance,
     authError,
-    accountLoading,
+    accountLoading, accountRefreshing,
     referralData,
     referralLoading,
     referralError,

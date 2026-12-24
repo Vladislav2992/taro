@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t, layoutText } = useArcanumLocale()
 import { taroStorage } from '../../utils/taro-client'
 import {
   parseReadingDraftValue, prepareTelegramReading, readTelegramReadingDraft, telegramPurchaseSelectionKey,
@@ -49,7 +50,7 @@ function closeRules() {
 const selectedCardPositionValue = computed((): string => {
   if (typeof selectedCardPosition.value !== 'number' || !currentSpread) return ''
 
-  return currentSpread.positions[selectedCardPosition.value]?.label ?? ''
+  return layoutText(currentSpread).positions[selectedCardPosition.value]?.label ?? ''
 })
 
 const isComplete = computed((): boolean => {
@@ -152,8 +153,8 @@ onMounted(async () => {
 })
 
 useSeoMeta({
-  title: currentSpread?.name,
-  description: currentSpread?.description,
+  title: () => currentSpread && layoutText(currentSpread).name,
+  description: () => currentSpread && layoutText(currentSpread).description,
 })
 </script>
 
@@ -164,14 +165,14 @@ useSeoMeta({
     </NuxtLink>
 
     <h1 v-if="currentSpread" class="title text-2xl font-bold">
-      {{ currentSpread.name }}
+      {{ layoutText(currentSpread).name }}
     </h1>
 
     <button
       v-if="currentSpread"
       ref="rulesButton"
       type="button"
-      aria-label="Правила расклада"
+      :aria-label="t('rules')"
       aria-haspopup="dialog"
       class="absolute right-0 cursor-pointer opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100"
       @click="openRules"
@@ -186,13 +187,13 @@ useSeoMeta({
       @card-click="showCardDescription" />
     <span v-if="currentSpread?.cardsCount" class="text-sm opacity-70">{{ selectedCards.length }}/{{ currentSpread?.cardsCount || 0 }}</span>
 
-    <p v-if="!currentSpread" role="alert">Расклад не найден.</p>
+    <p v-if="!currentSpread" role="alert">{{ t('missing') }}</p>
     <UiAppPreloader
       v-else-if="isComplete && (!telegram.initialized.value || telegram.accountLoading.value)"
-      message="Подключаемся к Telegram"
+      :message="t('connecting')"
     />
     <p v-else-if="isComplete && telegram.isTelegram.value && !telegram.user.value" role="alert">
-      {{ telegram.authError.value || 'Не удалось подтвердить аккаунт Telegram.' }}
+      {{ telegram.authError.value || t('accountError') }}
     </p>
     <SpreadAgreements
       v-else-if="isComplete && (telegram.isTelegram.value || devReadingEnabled)"
@@ -204,8 +205,8 @@ useSeoMeta({
     />
 
     <div v-else-if="isComplete" class="text-center">
-      <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">Открыть Mini App в Telegram</a>
-      <p v-else>Подробная интерпретация доступна в Telegram Mini App.</p>
+      <a v-if="miniAppUrl" :href="miniAppUrl" class="underline">{{ t('openApp') }}</a>
+      <p v-else>{{ t('details') }}</p>
     </div>
     <SpreadFan v-if="cardsFan.length" :cards="cardsFan" @add-to-playground="addToPlayground" />
 
@@ -219,9 +220,9 @@ useSeoMeta({
           @keydown.tab.prevent
         >
           <div class="space-y-3 text-center">
-            <h2 id="spread-rules-title" ref="rulesTitle" class="text-xl">Правила расклада</h2>
-            <p>Выберите карты из веера, и они займут свои позиции в раскладе.</p>
-            <p>Коснитесь открытой карты, чтобы узнать её значение.</p>
+            <h2 id="spread-rules-title" ref="rulesTitle" class="text-xl">{{ t('rules') }}</h2>
+            <p>{{ t('fan') }}</p>
+            <p>{{ t('reveal') }}</p>
           </div>
         </UiAppModal>
       </Transition>

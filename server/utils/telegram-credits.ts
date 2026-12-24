@@ -1,3 +1,4 @@
+import type { Locale } from '../../shared/utils/locale'
 import { randomUUID } from 'node:crypto'
 import type { Sql, TransactionSql } from 'postgres'
 import type { SavedReadingMetadata } from '../../shared/types/saved-telegram-reading'
@@ -100,6 +101,7 @@ interface TelegramCreditOperation {
 }
 
 interface ReadingCreditOperation extends TelegramCreditOperation {
+  reading_locale: Locale | null
   idempotency_key: string
 }
 
@@ -107,7 +109,7 @@ export async function readReadingJournal(sql: TelegramSqlExecutor, telegramId: s
   checkOtherOwners = false) {
   readingId = requireReadingId(readingId)
   const operations = await sql<ReadingCreditOperation[]>`
-    SELECT telegram_id, operation_type, amount, source_id, stars_order_id, compensation_skipped_at, idempotency_key
+    SELECT telegram_id, operation_type, amount, source_id, stars_order_id, compensation_skipped_at, idempotency_key, reading_locale
     FROM telegram_credit_transactions
     WHERE ((operation_type IN ('free_credit_spend', 'generation_refund') AND lower(source_id) = ${readingId})
       OR ((lower(idempotency_key) LIKE 'spend:%' OR lower(idempotency_key) LIKE 'refund:%')
@@ -207,7 +209,7 @@ export async function applyTelegramCreditInTransaction(
     if (generationOwner && debit) throw new TelegramCreditIdempotencyConflictError()
     if (debit || reading?.has_result) {
       return { balance: await getAvailableTelegramCreditBalance(tx, telegramId), applied: false,
-        starsOrderId: debit?.stars_order_id ?? null }
+        starsOrderId: debit?.stars_order_id ?? null, readingLocale: debit?.reading_locale }
     }
     idempotencyKey = readingCreditKey('spend', telegramId, keyId)
     sourceId = keyId
@@ -240,17 +242,20 @@ export async function applyTelegramCreditInTransaction(
   const [updated] = await tx`
     UPDATE telegram_users SET free_readings_balance = free_readings_balance + ${amount}
     WHERE telegram_id = ${telegramId} AND free_readings_balance + ${amount} >= 0
-    RETURNING telegram_id
+    RETURNING telegram_id, locale
   `
   if (!updated) throw new TelegramCreditBalanceError()
 
+  // Managed attempts already store their locale on telegram_readings in this transaction.
+  const readingLocale: Locale | null = isSpend && !generationOwner
+    ? (updated.locale === 'pt-BR' ? 'pt-BR' : 'ru') : null
   await tx`
     INSERT INTO telegram_credit_transactions
-      (telegram_id, amount, operation_type, idempotency_key, source_id, stars_order_id)
-    VALUES (${telegramId}, ${amount}, ${type}, ${idempotencyKey}, ${sourceId}, ${starsOrderId})
+      (telegram_id, amount, operation_type, idempotency_key, source_id, stars_order_id, reading_locale)
+    VALUES (${telegramId}, ${amount}, ${type}, ${idempotencyKey}, ${sourceId}, ${starsOrderId}, ${readingLocale})
   `
   const balance = await getAvailableTelegramCreditBalance(tx, telegramId)
-  return { balance, applied: true, starsOrderId }
+  return { balance, applied: true, starsOrderId, readingLocale }
 }
 
 interface ConfirmedStarsPayment {
@@ -438,9 +443,9 @@ export async function completeTelegramReadingInTransaction(
   if (await isTelegramReadingCompensated(tx, telegramId, readingId)) throw new TelegramReadingRefundedError()
   const [created] = await tx<{ telegram_id: string }[]>`
     INSERT INTO telegram_readings (reading_id, telegram_id, interpretation, generation_state, finalized_at
-      ${metadata ? tx`, spread_id, spread_name, cards` : tx``})
+      ${metadata ? tx`, locale, spread_id, spread_name, cards` : tx``})
     VALUES (${readingId}, ${telegramId}, ${interpretation}, 'completed', clock_timestamp()
-      ${metadata ? tx`, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
+      ${metadata ? tx`, ${metadata.locale ?? 'ru'}, ${metadata.spreadId}, ${metadata.spreadName}, ${tx.json(metadata.cards)}` : tx``})
     ON CONFLICT (reading_id) DO NOTHING
     RETURNING telegram_id
   `

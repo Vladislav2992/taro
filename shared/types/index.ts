@@ -1,5 +1,6 @@
 export interface ICard {
   id: number
+  slug: string
   name: string
   suite: string
   upright: string
@@ -24,7 +25,6 @@ export interface ICardLayout {
   id: string,
   name: string,
   description: string,
-  type?: string,
   cardsCount: number,
   positions: ICardPosition[]
 }

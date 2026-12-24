@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useArcanumLocale()
 defineProps<{ labelledby?: string }>()
 const emit = defineEmits<{
   close: []
@@ -23,7 +24,7 @@ const handleBackdropClick = (event: MouseEvent) => {
     >
       <button
         type="button"
-        aria-label="Закрыть окно"
+        :aria-label="t('close')"
         class="absolute top-2 right-3"
         @click="emit('close')"
       >

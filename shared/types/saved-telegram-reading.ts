@@ -7,6 +7,7 @@ export type SavedReadingCard = {
 }
 
 export interface SavedReadingMetadata {
+  locale?: 'ru' | 'pt-BR'
   spreadId: string
   spreadName: string
   cards: SavedReadingCard[]

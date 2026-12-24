@@ -11,10 +11,10 @@ const token = 'reading-history-test-token'
 const endpoint = '/api/telegram/readings'
 const id = (n) => `f5c5520f-e9a2-4ae8-a873-${String(n).padStart(12, '0')}`
 
-function signedInitData(userId) {
+function signedInitData(userId, language_code) {
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
-    user: JSON.stringify({ id: userId }),
+    user: JSON.stringify({ id: userId, language_code }),
   })
   const message = [...params].map(([key, value]) => `${key}=${value}`).join('\n')
   const key = createHmac('sha256', 'WebAppData').update(token).digest()
@@ -45,6 +45,9 @@ test('reading history endpoints on PostgreSQL', { skip: !databaseUrl && 'Set TES
     'migrations/20261207_telegram_reading_generation.sql',
     'migrations/20261207_telegram_reading_terminal_guard.sql',
     'migrations/20261207_telegram_reading_transition_and_recovery.sql',
+    'migrations/20261212_telegram_bot_retention.sql',
+    'migrations/20261223_locale.sql',
+    'migrations/20261224_reading_debit_locale.sql',
   ]) {
     await sql.unsafe(await readFile(new URL(`../server/database/${path}`, import.meta.url), 'utf8'))
   }
@@ -87,6 +90,9 @@ test('reading history endpoints on PostgreSQL', { skip: !databaseUrl && 'Set TES
   const generationEndpoint = '/api/telegram/free-reading'
   const router = h3.createRouter().get(endpoint, list).get(`${endpoint}/:readingId`, detail)
     .post(generationEndpoint, generate)
+    .post('/auth', await jiti.import('../server/api/auth/telegram.post.ts', { default: true }))
+    .post('/recover/:readingId', await jiti.import('../server/api/telegram/readings/[readingId]/recover.post.ts', { default: true }))
+    .post('/locale', await jiti.import('../server/api/telegram/locale.post.ts', { default: true }))
   const app = h3.createApp().use(router)
   const handle = h3.toWebHandler(app)
   function request(path, initData, body) {
@@ -227,5 +233,79 @@ test('reading history endpoints on PostgreSQL', { skip: !databaseUrl && 'Set TES
     })), Array(2).fill({ spreadName: expected.spreadName, spreadId: expected.spreadId }))
     const [user] = await sql`SELECT free_readings_balance FROM telegram_users WHERE telegram_id = '101'`
     assert.equal(user.free_readings_balance, 1)
+
+    const br = signedInitData(505, 'pt')
+    const login = async initData => (await request('/auth', null, { initData, browser: 'ru' })).json()
+    assert.equal((await login(signedInitData(101, 'pt'))).locale, 'ru')
+    assert.equal((await login(br)).locale, 'pt-BR')
+    assert.equal((await request('/locale', br, { locale: 'en' })).status, 400)
+    managed = true
+    const attempt = { ...body, readingId: id(51) }
+    let payload
+    model.mock.mockImplementation(async (_, options) => {
+      payload = await new Response(options.body).json()
+      return Response.json({ choices: [{ message: { content: 'Uma nova perspectiva.' } }] })
+    })
+    assert.equal((await request(generationEndpoint, br, attempt)).status, 200)
+    assert.match(payload.messages[0].content, /бразильском португальском/)
+    assert.match(payload.messages[1].content, /A Sacerdotisa/)
+    assert.match(payload.messages[1].content, /Passado/)
+    assert.equal((await request('/locale', br, { locale: 'ru' })).status, 200)
+    const profile = await login(br)
+    assert.equal(profile.locale, 'ru')
+    assert.equal(profile.freeReadingsBalance, 0)
+    const replay = await (await request(generationEndpoint, br, attempt)).json()
+    assert.equal(replay.interpretation, 'Uma nova perspectiva.')
+    assert.equal(model.mock.callCount(), 3)
+    const [saved] = await sql`SELECT locale, spread_name FROM telegram_readings WHERE reading_id = ${id(51)}`
+    assert.equal(saved.locale, 'pt-BR')
+    assert.equal(saved.spread_name, 'Três cartas')
   })
+
+  for (const [mode, n] of [['managed', 61], ['legacy', 62], ['legacy after interrupted debit', 63]]) {
+    await t.test(mode + ' keeps the original locale through profile changes, recovery and retry', async (t) => {
+      managed = mode === 'managed'
+      const uid = 600 + n
+      const auth = signedInitData(uid, 'pt')
+      const readingId = id(n)
+      const body = { readingId, layout: { id: 'three_cards' }, cards: [{ id: 0 }, { id: 1 }, { id: 2 }] }
+      const recover = async () => (await request('/recover/' + readingId, auth, {})).json()
+      const change = () => request('/locale', auth, { locale: 'ru' })
+      const login = await request('/auth', null, { initData: auth, browser: 'ru' })
+      assert.equal((await login.json()).locale, 'pt-BR')
+      const interrupted = n === 63
+      if (interrupted) {
+        const { applyTelegramCredit } = await jiti.import('../server/utils/telegram-credits.ts')
+        await applyTelegramCredit(sql, String(uid), -1, 'free_credit_spend', `spend:${uid}:${readingId}`, readingId)
+        assert.equal((await recover()).status, 'legacy_pending')
+        assert.equal((await change()).status, 200)
+      }
+      let payload, active, retry, changed
+      const model = t.mock.method(globalThis, 'fetch', async (_, options) => {
+        payload = await new Response(options.body).json()
+        if (!interrupted) changed = (await change()).status
+        active = (await recover()).status
+        if (managed) retry = (await request(generationEndpoint, auth, body)).status
+        return Response.json({ choices: [{ message: { content: 'Uma resposta.' } }] })
+      })
+      const first = await request(generationEndpoint, auth, body)
+      assert.equal(first.status, 200)
+      if (!interrupted) assert.equal(changed, 200)
+      assert.equal(active, managed ? 'processing' : 'legacy_pending')
+      if (managed) assert.equal(retry, 202)
+      assert.match(payload.messages[0].content, /бразильском португальском/)
+      const prompt = JSON.parse(payload.messages[1].content)
+      assert.equal(prompt.spread, 'Três cartas')
+      assert.equal(prompt.cards[0].name, 'O Louco')
+      assert.equal(prompt.cards[0].position, 'Passado')
+      assert.equal((await recover()).interpretation, 'Uma resposta.')
+      const replay = await (await request(generationEndpoint, auth, body)).json()
+      assert.equal(replay.interpretation, 'Uma resposta.')
+      assert.equal(replay.freeReadingsBalance, 0)
+      assert.equal(model.mock.callCount(), 1)
+      const [saved] = await sql`SELECT locale, spread_name FROM telegram_readings WHERE reading_id = ${readingId}`
+      assert.equal(saved.locale, 'pt-BR')
+      assert.equal(saved.spread_name, 'Três cartas')
+    })
+  }
 })

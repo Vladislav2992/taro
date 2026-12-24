@@ -2,10 +2,11 @@ import type { ICard } from '../../shared/types'
 import { findLayout } from '../../shared/data/layout-catalog'
 import { savedReadingsPageSize } from '../../shared/types/saved-telegram-reading'
 import type { SavedReadingMetadata, SavedTelegramReading, SavedTelegramReadingPage } from '../../shared/types/saved-telegram-reading'
+import { localLayout, localCard } from '../../shared/utils/localized-catalog'
 import { snapshotReadingMetadata } from '../../shared/utils/saved-reading-metadata'
 import { starsHistoryPageSize, starsOrderIdPattern } from '../../shared/types/telegram-stars-history'
 import type { StarsHistoryPage } from '../../shared/types/telegram-stars-history'
-import deck from '../stores/cards.json'
+import deck from '../../shared/data/cards.json'
 import { interpretation } from './fixtures'
 
 export const mockPrefix = 'taro:mock:'
@@ -251,9 +252,13 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
     }
     settle()
     if (state.settings.auth !== 'ok') fail(state.settings.auth === 'none' ? 401 : 503)
+    if (path === '/api/telegram/locale') {
+      storage.setItem('taro:mock:locale', String(input?.body?.locale))
+      return {}
+    }
     if (path === '/api/auth/telegram') {
       if (state.settings.payment === 'balance-error' && state.orders.some(({ status }) => status === 'paid')) fail(503)
-      return { user: { id: 'dev-playground', firstName: 'Тестовый профиль' }, freeReadingsBalance: available() }
+      return { locale: storage.getItem('taro:mock:locale') || 'ru', user: { id: 'dev-playground', firstName: storage.getItem('taro:mock:locale') === 'pt-BR' ? 'Perfil de teste' : 'Тестовый профиль' }, freeReadingsBalance: available() }
     }
     if (path === '/api/telegram/referral') {
       if (state.settings.referral === 'error') fail(503)
@@ -310,10 +315,16 @@ export function createMockBackend(storage: Pick<Storage, 'getItem' | 'setItem'>,
       const catalogLayout = typeof layout === 'object' && 'id' in layout ? findLayout(layout.id) : undefined
       if (!catalogLayout || cards.length !== catalogLayout.cardsCount) fail(400)
       const mode = state.settings.reading
-      const result = interpretation(catalogLayout, cards as ICard[], mode)
+      const pt = storage.getItem('taro:mock:locale') === 'pt-BR'
+      const display = localLayout(catalogLayout, pt ? 'pt-BR' : 'ru')
+      const result = pt
+        ? '## O que esta tiragem revela\n\n' + (cards as ICard[]).map((card, i) =>
+            `**${localCard(card, 'pt-BR').name}** · ${display.positions[i]?.label}`).join('\n\n')
+          + '\n\n## O essencial para você\n\nQue pequeno passo você pode experimentar hoje, sem precisar decidir tudo de uma vez?'
+        : interpretation(catalogLayout, cards as ICard[], mode)
       if (path === '/api/interpretation') return result
       state.readingDates[id] = new Date(now()).toISOString()
-      state.readingMetadata[id] = snapshotReadingMetadata(catalogLayout, cards as ICard[])
+      state.readingMetadata[id] = snapshotReadingMetadata(display, cards as ICard[])
       if (mode === 'saved') {
         state.readings[id] = result
       } else {

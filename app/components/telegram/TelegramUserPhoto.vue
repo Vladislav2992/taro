@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useArcanumLocale()
 import type { TelegramWebApp } from '~/composables/useTelegram'
 
 withDefaults(
@@ -48,7 +49,7 @@ const photo = computed(() => {
           {{ name?.[0]?.toLocaleUpperCase() || '♙' }}
         </span>
         <div v-if="withName" class="min-w-0 wrap-anywhere">
-          <p class="font-semibold">{{ name || 'Профиль Telegram' }}</p>
+          <p class="font-semibold">{{ name || t('profile') }}</p>
           <p v-if="profile?.username" class="text-sm text-white/75">@{{ profile.username }}</p>
         </div>
     </template>

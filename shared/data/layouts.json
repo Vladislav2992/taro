@@ -1,477 +1,747 @@
 [
   {
     "id": "three_cards",
-    "name": "Три карты",
-    "description": "Простой расклад для анализа ситуации: прошлое, настоящее, будущее.",
-    "type": "free",
     "cardsCount": 3,
+    "locales": {
+      "ru": {
+        "name": "Три карты",
+        "description": "Простой расклад для анализа ситуации: прошлое, настоящее, будущее."
+      },
+      "pt-BR": {
+        "name": "Três cartas",
+        "description": "Uma tiragem simples para analisar o passado, o presente e as possibilidades para o futuro."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Прошлое",
         "x": 30,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Прошлое",
+          "pt-BR": "Passado"
+        }
       },
       {
         "index": 2,
-        "label": "Настоящее",
         "x": 50,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Настоящее",
+          "pt-BR": "Presente"
+        }
       },
       {
         "index": 3,
-        "label": "Будущее",
         "x": 70,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Будущее",
+          "pt-BR": "Futuro"
+        }
       }
     ]
   },
   {
     "id": "celtic_cross",
-    "name": "Кельтский крест",
-    "description": "Самый известный расклад для полного анализа ситуации.",
-    "type": "paid",
     "cardsCount": 10,
+    "locales": {
+      "ru": {
+        "name": "Кельтский крест",
+        "description": "Самый известный расклад для полного анализа ситуации."
+      },
+      "pt-BR": {
+        "name": "Cruz Celta",
+        "description": "Uma das tiragens mais conhecidas para analisar uma situação em profundidade."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Суть ситуации",
         "x": 40,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Суть ситуации",
+          "pt-BR": "Essência da situação"
+        }
       },
       {
         "index": 2,
-        "label": "Препятствие",
         "x": 40,
         "y": 50,
-        "rotation": 90
+        "rotation": 90,
+        "labels": {
+          "ru": "Препятствие",
+          "pt-BR": "Obstáculo"
+        }
       },
       {
         "index": 3,
-        "label": "Прошлое",
         "x": 15,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Прошлое",
+          "pt-BR": "Passado"
+        }
       },
       {
         "index": 4,
-        "label": "Будущее",
         "x": 65,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Будущее",
+          "pt-BR": "Futuro"
+        }
       },
       {
         "index": 5,
-        "label": "Осознание",
         "x": 40,
-        "y": 20
+        "y": 20,
+        "labels": {
+          "ru": "Осознание",
+          "pt-BR": "Consciente"
+        }
       },
       {
         "index": 6,
-        "label": "Подсознание",
         "x": 40,
-        "y": 80
+        "y": 80,
+        "labels": {
+          "ru": "Подсознание",
+          "pt-BR": "Inconsciente"
+        }
       },
       {
         "index": 7,
-        "label": "Совет",
         "x": 80,
-        "y": 20
+        "y": 20,
+        "labels": {
+          "ru": "Совет",
+          "pt-BR": "Conselho"
+        }
       },
       {
         "index": 8,
-        "label": "Окружение",
         "x": 80,
-        "y": 35
+        "y": 35,
+        "labels": {
+          "ru": "Окружение",
+          "pt-BR": "Ambiente"
+        }
       },
       {
         "index": 9,
-        "label": "Надежды и страхи",
         "x": 80,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Надежды и страхи",
+          "pt-BR": "Esperanças e medos"
+        }
       },
       {
         "index": 10,
-        "label": "Итог",
         "x": 80,
-        "y": 65
+        "y": 65,
+        "labels": {
+          "ru": "Итог",
+          "pt-BR": "Desfecho"
+        }
       }
     ]
   },
   {
     "id": "horseshoe",
-    "name": "Подкова",
-    "description": "Расклад для прогноза и анализа развития событий.",
-    "type": "paid",
     "cardsCount": 7,
+    "locales": {
+      "ru": {
+        "name": "Подкова",
+        "description": "Расклад для прогноза и анализа развития событий."
+      },
+      "pt-BR": {
+        "name": "Ferradura",
+        "description": "Explore como os acontecimentos podem se desenrolar."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Прошлое",
         "x": 20,
-        "y": 60
+        "y": 60,
+        "labels": {
+          "ru": "Прошлое",
+          "pt-BR": "Passado"
+        }
       },
       {
         "index": 2,
-        "label": "Настоящее",
         "x": 35,
-        "y": 40
+        "y": 40,
+        "labels": {
+          "ru": "Настоящее",
+          "pt-BR": "Presente"
+        }
       },
       {
         "index": 3,
-        "label": "Будущее",
         "x": 50,
-        "y": 20
+        "y": 20,
+        "labels": {
+          "ru": "Будущее",
+          "pt-BR": "Futuro"
+        }
       },
       {
         "index": 4,
-        "label": "Совет",
         "x": 65,
-        "y": 40
+        "y": 40,
+        "labels": {
+          "ru": "Совет",
+          "pt-BR": "Conselho"
+        }
       },
       {
         "index": 5,
-        "label": "Влияния",
         "x": 80,
-        "y": 60
+        "y": 60,
+        "labels": {
+          "ru": "Влияния",
+          "pt-BR": "Influências"
+        }
       },
       {
         "index": 6,
-        "label": "Надежды и страхи",
         "x": 65,
-        "y": 70
+        "y": 70,
+        "labels": {
+          "ru": "Надежды и страхи",
+          "pt-BR": "Esperanças e medos"
+        }
       },
       {
         "index": 7,
-        "label": "Итог",
         "x": 50,
-        "y": 80
+        "y": 80,
+        "labels": {
+          "ru": "Итог",
+          "pt-BR": "Desfecho"
+        }
       }
     ]
   },
   {
     "id": "year_spread",
-    "name": "Годовой расклад",
-    "description": "12 карт по месяцам для прогноза на год.",
-    "type": "paid",
     "cardsCount": 12,
+    "locales": {
+      "ru": {
+        "name": "Годовой расклад",
+        "description": "12 карт по месяцам для прогноза на год."
+      },
+      "pt-BR": {
+        "name": "Tiragem anual",
+        "description": "Doze cartas, uma por mês, para explorar as possibilidades do ano."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Январь",
         "x": 50,
-        "y": 10
+        "y": 10,
+        "labels": {
+          "ru": "Январь",
+          "pt-BR": "Janeiro"
+        }
       },
       {
         "index": 2,
-        "label": "Февраль",
         "x": 65,
-        "y": 15
+        "y": 15,
+        "labels": {
+          "ru": "Февраль",
+          "pt-BR": "Fevereiro"
+        }
       },
       {
         "index": 3,
-        "label": "Март",
         "x": 80,
-        "y": 30
+        "y": 30,
+        "labels": {
+          "ru": "Март",
+          "pt-BR": "Março"
+        }
       },
       {
         "index": 4,
-        "label": "Апрель",
         "x": 85,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Апрель",
+          "pt-BR": "Abril"
+        }
       },
       {
         "index": 5,
-        "label": "Май",
         "x": 80,
-        "y": 70
+        "y": 70,
+        "labels": {
+          "ru": "Май",
+          "pt-BR": "Maio"
+        }
       },
       {
         "index": 6,
-        "label": "Июнь",
         "x": 65,
-        "y": 85
+        "y": 85,
+        "labels": {
+          "ru": "Июнь",
+          "pt-BR": "Junho"
+        }
       },
       {
         "index": 7,
-        "label": "Июль",
         "x": 50,
-        "y": 90
+        "y": 90,
+        "labels": {
+          "ru": "Июль",
+          "pt-BR": "Julho"
+        }
       },
       {
         "index": 8,
-        "label": "Август",
         "x": 35,
-        "y": 85
+        "y": 85,
+        "labels": {
+          "ru": "Август",
+          "pt-BR": "Agosto"
+        }
       },
       {
         "index": 9,
-        "label": "Сентябрь",
         "x": 20,
-        "y": 70
+        "y": 70,
+        "labels": {
+          "ru": "Сентябрь",
+          "pt-BR": "Setembro"
+        }
       },
       {
         "index": 10,
-        "label": "Октябрь",
         "x": 15,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Октябрь",
+          "pt-BR": "Outubro"
+        }
       },
       {
         "index": 11,
-        "label": "Ноябрь",
         "x": 20,
-        "y": 30
+        "y": 30,
+        "labels": {
+          "ru": "Ноябрь",
+          "pt-BR": "Novembro"
+        }
       },
       {
         "index": 12,
-        "label": "Декабрь",
         "x": 35,
-        "y": 15
+        "y": 15,
+        "labels": {
+          "ru": "Декабрь",
+          "pt-BR": "Dezembro"
+        }
       }
     ]
   },
   {
     "id": "astrological_wheel",
-    "name": "Астрологическое колесо",
-    "description": "12 домов астрологического гороскопа.",
-    "type": "paid",
     "cardsCount": 12,
+    "locales": {
+      "ru": {
+        "name": "Астрологическое колесо",
+        "description": "12 домов астрологического гороскопа."
+      },
+      "pt-BR": {
+        "name": "Roda astrológica",
+        "description": "Conheça as doze casas do mapa astral."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "1 дом",
         "x": 50,
-        "y": 10
+        "y": 10,
+        "labels": {
+          "ru": "1 дом",
+          "pt-BR": "1ª casa"
+        }
       },
       {
         "index": 2,
-        "label": "2 дом",
         "x": 70,
-        "y": 15
+        "y": 15,
+        "labels": {
+          "ru": "2 дом",
+          "pt-BR": "2ª casa"
+        }
       },
       {
         "index": 3,
-        "label": "3 дом",
         "x": 85,
-        "y": 30
+        "y": 30,
+        "labels": {
+          "ru": "3 дом",
+          "pt-BR": "3ª casa"
+        }
       },
       {
         "index": 4,
-        "label": "4 дом",
         "x": 90,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "4 дом",
+          "pt-BR": "4ª casa"
+        }
       },
       {
         "index": 5,
-        "label": "5 дом",
         "x": 85,
-        "y": 70
+        "y": 70,
+        "labels": {
+          "ru": "5 дом",
+          "pt-BR": "5ª casa"
+        }
       },
       {
         "index": 6,
-        "label": "6 дом",
         "x": 70,
-        "y": 85
+        "y": 85,
+        "labels": {
+          "ru": "6 дом",
+          "pt-BR": "6ª casa"
+        }
       },
       {
         "index": 7,
-        "label": "7 дом",
         "x": 50,
-        "y": 90
+        "y": 90,
+        "labels": {
+          "ru": "7 дом",
+          "pt-BR": "7ª casa"
+        }
       },
       {
         "index": 8,
-        "label": "8 дом",
         "x": 30,
-        "y": 85
+        "y": 85,
+        "labels": {
+          "ru": "8 дом",
+          "pt-BR": "8ª casa"
+        }
       },
       {
         "index": 9,
-        "label": "9 дом",
         "x": 15,
-        "y": 70
+        "y": 70,
+        "labels": {
+          "ru": "9 дом",
+          "pt-BR": "9ª casa"
+        }
       },
       {
         "index": 10,
-        "label": "10 дом",
         "x": 10,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "10 дом",
+          "pt-BR": "10ª casa"
+        }
       },
       {
         "index": 11,
-        "label": "11 дом",
         "x": 15,
-        "y": 30
+        "y": 30,
+        "labels": {
+          "ru": "11 дом",
+          "pt-BR": "11ª casa"
+        }
       },
       {
         "index": 12,
-        "label": "12 дом",
         "x": 30,
-        "y": 15
+        "y": 15,
+        "labels": {
+          "ru": "12 дом",
+          "pt-BR": "12ª casa"
+        }
       }
     ]
   },
   {
     "id": "relationship_spread",
-    "name": "Расклад на отношения",
-    "description": "Анализ партнерских отношений: чувства, проблемы и перспективы.",
     "cardsCount": 5,
+    "locales": {
+      "ru": {
+        "name": "Расклад на отношения",
+        "description": "Анализ партнерских отношений: чувства, проблемы и перспективы."
+      },
+      "pt-BR": {
+        "name": "Relacionamentos",
+        "description": "Explore os sentimentos, os desafios e as perspectivas da relação."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Вы в отношениях",
         "x": 25,
-        "y": 35
+        "y": 35,
+        "labels": {
+          "ru": "Вы в отношениях",
+          "pt-BR": "Você na relação"
+        }
       },
       {
         "index": 2,
-        "label": "Партнер в отношениях",
         "x": 75,
-        "y": 35
+        "y": 35,
+        "labels": {
+          "ru": "Партнер в отношениях",
+          "pt-BR": "A outra pessoa na relação"
+        }
       },
       {
         "index": 3,
-        "label": "Связь между вами",
         "x": 50,
-        "y": 20
+        "y": 20,
+        "labels": {
+          "ru": "Связь между вами",
+          "pt-BR": "O vínculo entre vocês"
+        }
       },
       {
         "index": 4,
-        "label": "Препятствия",
         "x": 35,
-        "y": 80
+        "y": 80,
+        "labels": {
+          "ru": "Препятствия",
+          "pt-BR": "Obstáculos"
+        }
       },
       {
         "index": 5,
-        "label": "Будущее отношений",
         "x": 65,
-        "y": 80
+        "y": 80,
+        "labels": {
+          "ru": "Будущее отношений",
+          "pt-BR": "Futuro da relação"
+        }
       }
     ]
   },
   {
     "id": "career_spread",
-    "name": "Карьерный расклад",
-    "description": "Профессиональные перспективы, возможности роста и советы.",
     "cardsCount": 6,
+    "locales": {
+      "ru": {
+        "name": "Карьерный расклад",
+        "description": "Профессиональные перспективы, возможности роста и советы."
+      },
+      "pt-BR": {
+        "name": "Carreira",
+        "description": "Reflita sobre sua carreira com sugestões e oportunidades de crescimento."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Текущая работа",
         "x": 50,
-        "y": 20
+        "y": 20,
+        "labels": {
+          "ru": "Текущая работа",
+          "pt-BR": "Trabalho atual"
+        }
       },
       {
         "index": 2,
-        "label": "Сильные стороны",
         "x": 25,
-        "y": 40
+        "y": 40,
+        "labels": {
+          "ru": "Сильные стороны",
+          "pt-BR": "Pontos fortes"
+        }
       },
       {
         "index": 3,
-        "label": "Слабые стороны",
         "x": 75,
-        "y": 40
+        "y": 40,
+        "labels": {
+          "ru": "Слабые стороны",
+          "pt-BR": "Pontos fracos"
+        }
       },
       {
         "index": 4,
-        "label": "Возможности",
         "x": 35,
-        "y": 60
+        "y": 60,
+        "labels": {
+          "ru": "Возможности",
+          "pt-BR": "Oportunidades"
+        }
       },
       {
         "index": 5,
-        "label": "Угрозы",
         "x": 65,
-        "y": 60
+        "y": 60,
+        "labels": {
+          "ru": "Угрозы",
+          "pt-BR": "Riscos"
+        }
       },
       {
         "index": 6,
-        "label": "Совет карт",
         "x": 50,
-        "y": 80
+        "y": 80,
+        "labels": {
+          "ru": "Совет карт",
+          "pt-BR": "Conselho das cartas"
+        }
       }
     ]
   },
   {
     "id": "yes_no",
-    "name": "Да/Нет",
-    "description": "Быстрый ответ на конкретный вопрос с пояснением карт.",
     "cardsCount": 1,
+    "locales": {
+      "ru": {
+        "name": "Да/Нет",
+        "description": "Быстрый ответ на конкретный вопрос с пояснением карт."
+      },
+      "pt-BR": {
+        "name": "Sim ou não",
+        "description": "Uma resposta rápida a uma pergunta específica, com a explicação da carta."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Ответ на вопрос",
         "x": 50,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Ответ на вопрос",
+          "pt-BR": "Resposta à pergunta"
+        }
       }
     ]
   },
   {
     "id": "situation_analysis",
-    "name": "Анализ ситуации",
-    "description": "Детальный разбор проблемы и поиск оптимального решения.",
     "cardsCount": 4,
+    "locales": {
+      "ru": {
+        "name": "Анализ ситуации",
+        "description": "Детальный разбор проблемы и поиск оптимального решения."
+      },
+      "pt-BR": {
+        "name": "Análise da situação",
+        "description": "Analise o problema em detalhes e busque a solução mais adequada."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Суть проблемы",
         "x": 50,
-        "y": 20
+        "y": 20,
+        "labels": {
+          "ru": "Суть проблемы",
+          "pt-BR": "Essência do problema"
+        }
       },
       {
         "index": 2,
-        "label": "Причины",
         "x": 30,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Причины",
+          "pt-BR": "Causas"
+        }
       },
       {
         "index": 3,
-        "label": "Текущее состояние",
         "x": 70,
-        "y": 50
+        "y": 50,
+        "labels": {
+          "ru": "Текущее состояние",
+          "pt-BR": "Situação atual"
+        }
       },
       {
         "index": 4,
-        "label": "Решение",
         "x": 50,
-        "y": 80
+        "y": 80,
+        "labels": {
+          "ru": "Решение",
+          "pt-BR": "Solução"
+        }
       }
     ]
   },
   {
     "id": "spiritual_guidance",
-    "name": "Духовный путь",
-    "description": "Раскрытие духовного потенциала и поиск жизненного предназначения.",
     "cardsCount": 5,
+    "locales": {
+      "ru": {
+        "name": "Духовный путь",
+        "description": "Раскрытие духовного потенциала и поиск жизненного предназначения."
+      },
+      "pt-BR": {
+        "name": "Caminho espiritual",
+        "description": "Explore seu potencial espiritual e a busca por um propósito de vida."
+      }
+    },
     "positions": [
       {
         "index": 1,
-        "label": "Духовный уровень",
         "x": 50,
-        "y": 20
+        "y": 20,
+        "labels": {
+          "ru": "Духовный уровень",
+          "pt-BR": "Momento espiritual"
+        }
       },
       {
         "index": 2,
-        "label": "Уроки души",
         "x": 25,
-        "y": 40
+        "y": 40,
+        "labels": {
+          "ru": "Уроки души",
+          "pt-BR": "Lições da alma"
+        }
       },
       {
         "index": 3,
-        "label": "Кармические задачи",
         "x": 75,
-        "y": 40
+        "y": 40,
+        "labels": {
+          "ru": "Кармические задачи",
+          "pt-BR": "Desafios cármicos"
+        }
       },
       {
         "index": 4,
-        "label": "Духовные дары",
         "x": 40,
-        "y": 70
+        "y": 70,
+        "labels": {
+          "ru": "Духовные дары",
+          "pt-BR": "Dons espirituais"
+        }
       },
       {
         "index": 5,
-        "label": "Путь развития",
         "x": 60,
-        "y": 70
+        "y": 70,
+        "labels": {
+          "ru": "Путь развития",
+          "pt-BR": "Caminho de evolução"
+        }
       }
     ]
   }

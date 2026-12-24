@@ -1,6 +1,7 @@
 import type { Sql } from 'postgres'
 import { miniAppLink } from './telegram-bot-links'
 import { sendBotMessage } from './telegram-bot-retention-api'
+import pt from './notifications.pt-BR.json'
 import library from './telegram-bot-notification-templates.json'
 
 type History = { template_id: string; category: string; cycle: number }
@@ -99,8 +100,8 @@ export async function runBotNotifications(sql: Sql, options: {
       VALUES (${id}, ${userId}, ${template.id}, ${template.category}, ${cycle}, 'reserved')
     `
     const contact = await sql.begin(async (tx) => {
-      const [ready] = await tx<{ chat_id: string; reachability_version: string }[]>`
-        SELECT c.chat_id, c.reachability_version
+      const [ready] = await tx<{ locale: string; chat_id: string; reachability_version: string }[]>`
+        SELECT c.chat_id, c.reachability_version, COALESCE(u.locale, c.locale, 'ru') AS locale
         FROM telegram_bot_contacts c LEFT JOIN telegram_users u USING (telegram_id)
         WHERE c.telegram_id = ${userId} AND ${eligible}
         FOR UPDATE OF c
@@ -110,7 +111,7 @@ export async function runBotNotifications(sql: Sql, options: {
         return
       }
       await tx`UPDATE telegram_bot_contacts SET last_attempt_at = now() WHERE telegram_id = ${userId}`
-      await tx`UPDATE telegram_bot_notifications SET status = 'dispatching' WHERE id = ${id}`
+      await tx`UPDATE telegram_bot_notifications SET status = 'dispatching', locale = ${ready.locale} WHERE id = ${id}`
       return ready
     })
     if (!contact) continue
@@ -119,9 +120,10 @@ export async function runBotNotifications(sql: Sql, options: {
       break
     }
 
+    const copy = contact.locale === 'pt-BR' ? pt[template.id as keyof typeof pt] : template
     attempted++
-    const result = await sendBotMessage(options.token, contact.chat_id, template.text,
-      [[{ text: template.buttonText, url }]], true, options.request)
+    const result = await sendBotMessage(options.token, contact.chat_id, copy.text,
+      [[{ text: copy.buttonText, url }]], true, options.request)
     await sql.begin(async (tx) => {
       await tx`
         UPDATE telegram_bot_notifications SET status = ${result.status}, finished_at = now(),

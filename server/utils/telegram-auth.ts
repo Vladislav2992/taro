@@ -6,6 +6,7 @@ const MAX_FUTURE_SKEW_SECONDS = 60
 
 export interface VerifiedTelegramUser {
   id: string
+  language_code?: string
 }
 
 export function validateTelegramInitData(initData: string, botToken: string): VerifiedTelegramUser {
@@ -45,9 +46,9 @@ export function validateTelegramInitData(initData: string, botToken: string): Ve
     throw createError({ statusCode: 401, statusMessage: 'Telegram authentication has expired' })
   }
 
-  let telegramUser: { id?: number | string } | null = null
+  let telegramUser: { id?: number | string; language_code?: unknown } | null = null
   try {
-    telegramUser = JSON.parse(params.get('user') ?? 'null') as { id?: number | string } | null
+    telegramUser = JSON.parse(params.get('user') ?? 'null') as { id?: number | string; language_code?: unknown } | null
   } catch {
     throw createError({ statusCode: 401, statusMessage: 'Invalid Telegram user data' })
   }
@@ -63,7 +64,8 @@ export function validateTelegramInitData(initData: string, botToken: string): Ve
     throw createError({ statusCode: 401, statusMessage: 'Invalid Telegram user data' })
   }
 
-  return { id: normalizedId }
+  return { id: normalizedId, ...(typeof telegramUser?.language_code === 'string'
+    ? { language_code: telegramUser.language_code } : {}) }
 }
 
 export function getTelegramBotToken(event: H3Event): string {

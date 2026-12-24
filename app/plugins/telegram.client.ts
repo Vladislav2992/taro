@@ -1,8 +1,11 @@
+import { resolveLocale } from '../../shared/utils/locale'
 import { taroStorage } from '../utils/taro-client'
 import { readTelegramReadingDraft } from '../utils/telegram-reading-draft'
 import type { TelegramWebApp } from '~/composables/useTelegram'
 
 export default defineNuxtPlugin((nuxtApp) => {
+  const { t, locale } = useArcanumLocale()
+  const fallback = useState<string>('locale-fallback')
   const telegram = useTelegram()
   const router = useRouter()
   const starsModal = useTelegramStarsModal()
@@ -21,6 +24,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       || hashParams.has('tgWebAppVersion')
 
     if (isTelegramLaunch) {
+      locale.value = resolveLocale(null, webApp.initDataUnsafe?.user?.language_code, navigator.language, fallback.value)
       telegram.isTelegram.value = true
       webApp.ready?.()
       webApp.expand?.()
@@ -39,7 +43,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           void telegram.refreshAccount()
         }, { signal: cleanup.signal })
       } else {
-        telegram.authError.value = 'Telegram не передал данные для входа. Откройте приложение из чата с ботом.'
+        telegram.authError.value = t('noData')
       }
 
       const backButton = webApp.BackButton
@@ -85,40 +89,44 @@ export default defineNuxtPlugin((nuxtApp) => {
     return true
   }
 
-  if (initializeTelegram()) return
+  // Keep the initial render identical to SSR until Telegram can identify the account.
+  onNuxtReady(() => {
+    locale.value = resolveLocale(null, null, navigator.language, fallback.value)
+    if (initializeTelegram()) return
 
-  const script = document.querySelector<HTMLScriptElement>(
-    'script[src*="telegram.org/js/telegram-web-app.js"]'
-  )
-  let attempts = 0
-  const retryInitialization = () => {
-    if (telegram.initialized.value) return
-    attempts += 1
-    if (initializeTelegram()) {
-      if (pollId !== undefined) window.clearInterval(pollId)
-      return
+    const script = document.querySelector<HTMLScriptElement>(
+      'script[src*="telegram.org/js/telegram-web-app.js"]'
+    )
+    let attempts = 0
+    const retryInitialization = () => {
+      if (telegram.initialized.value) return
+      attempts += 1
+      if (initializeTelegram()) {
+        if (pollId !== undefined) window.clearInterval(pollId)
+        return
+      }
+      if (attempts >= 160) {
+        if (pollId !== undefined) window.clearInterval(pollId)
+        telegram.initialized.value = true
+      }
     }
-    if (attempts >= 160) {
+
+    script?.addEventListener('load', () => {
+      retryInitialization()
+      const queryParams = new URLSearchParams(window.location.search)
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+      const hasTelegramLaunchParams = queryParams.has('tgWebAppVersion')
+        || hashParams.has('tgWebAppVersion')
+      if (!telegram.initialized.value && !hasTelegramLaunchParams) {
+        if (pollId !== undefined) window.clearInterval(pollId)
+        telegram.initialized.value = true
+      }
+    }, { once: true, signal: cleanup.signal })
+    script?.addEventListener('error', () => {
       if (pollId !== undefined) window.clearInterval(pollId)
       telegram.initialized.value = true
-    }
-  }
-
-  script?.addEventListener('load', () => {
-    retryInitialization()
-    const queryParams = new URLSearchParams(window.location.search)
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
-    const hasTelegramLaunchParams = queryParams.has('tgWebAppVersion')
-      || hashParams.has('tgWebAppVersion')
-    if (!telegram.initialized.value && !hasTelegramLaunchParams) {
-      if (pollId !== undefined) window.clearInterval(pollId)
-      telegram.initialized.value = true
-    }
-  }, { once: true, signal: cleanup.signal })
-  script?.addEventListener('error', () => {
-    if (pollId !== undefined) window.clearInterval(pollId)
-    telegram.initialized.value = true
-  }, { once: true, signal: cleanup.signal })
-  const pollId = window.setInterval(retryInitialization, 50)
-  cleanup.signal.addEventListener('abort', () => window.clearInterval(pollId), { once: true })
+    }, { once: true, signal: cleanup.signal })
+    const pollId = window.setInterval(retryInitialization, 50)
+    cleanup.signal.addEventListener('abort', () => window.clearInterval(pollId), { once: true })
+  })
 })

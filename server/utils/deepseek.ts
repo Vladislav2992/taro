@@ -1,6 +1,7 @@
 import type { ICard, ICardLayout } from '~~/shared/types'
 
 interface InterpretationRequestOptions {
+  locale?: 'ru' | 'pt-BR'
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -25,14 +26,14 @@ export const generateDeepSeekInterpretation = async (
   let finishReason: string | null = null
   
   try {
-    const prompt = createTaroPrompt(cards, layout, question)
+    const prompt = createTaroPrompt(cards, layout, question, options.locale)
     stage = 'build_request'
     const payload = new TextEncoder().encode(JSON.stringify({
       model,
       messages: [
         {
           role: 'system',
-          content: TARO_SYSTEM_PROMPT(layout),
+          content: interpretationInstructions(layout, options.locale),
         },
         {
           role: 'user',
@@ -121,6 +122,7 @@ export const generateDeepSeekInterpretation = async (
     throw error
   } finally {
     console.info('DeepSeek interpretation timing', {
+      locale: options.locale ?? 'ru',
       requestDurationMs,
       responseBodyReadAndParseMs,
       httpStatus: status,
@@ -139,7 +141,9 @@ const getMaxTokens = (cardsCount: number): number => {
   return 2500
 }
 
-const TARO_SYSTEM_PROMPT = (layout: ICardLayout) => `
+export function interpretationInstructions(layout: ICardLayout, locale: InterpretationRequestOptions['locale']) {
+  const pt = locale === 'pt-BR'
+  return `
 # Твоя роль
 
 Ты — опытный, мудрый и внимательный таролог.
@@ -164,7 +168,7 @@ const TARO_SYSTEM_PROMPT = (layout: ICardLayout) => `
 - Обращайся к человеку на «ты».
 - Говори тепло, спокойно, естественно и с заботой.
 - Создавай ощущение личного, доверительного разговора.
-- Используй богатый, но доступный русский язык.
+- ${pt ? 'Используй естественный, доступный бразильский вариант португальского языка. Обращайся к человеку на «você», не делая предположений о его гендере.' : 'Используй богатый, но доступный русский язык.'}
 - Допускай лёгкую загадочность и красивые образы,
   если они помогают раскрыть смысл карт.
 - Будь эмоционально чутким, но не приторным.
@@ -282,6 +286,7 @@ const TARO_SYSTEM_PROMPT = (layout: ICardLayout) => `
 «трансформация», «ресурс» и «гармония».
 
 # Ответственный подход
+${pt ? 'Не выдавай будущее или чувства других людей за установленные факты. Не давай категоричных указаний и не подменяй медицинскую, психологическую, финансовую или юридическую консультацию.' : ''}
 
 Представляй интерпретацию как символическое прочтение
 ситуации, а не как объективное знание о реальности.
@@ -343,7 +348,7 @@ const TARO_SYSTEM_PROMPT = (layout: ICardLayout) => `
 
 # Формат и объём
 
-- Отвечай на русском языке.
+- ${pt ? 'Пиши ответ сразу на бразильском португальском, даже если вопрос задан на другом языке. Передай смысл всех четырёх заголовков на естественном бразильском португальском. В ответе не оставляй русских заголовков.' : 'Отвечай на русском языке.'}
 - Используй Markdown.
 - Используй заголовки второго уровня.
 - Выделяй названия карт жирным шрифтом.
@@ -379,11 +384,13 @@ const TARO_SYSTEM_PROMPT = (layout: ICardLayout) => `
 интерпретацию, после которой человек сможет взглянуть
 на свою ситуацию с новой стороны.
 `.trim()
+}
 
-const createTaroPrompt = (
+export const createTaroPrompt = (
   cards: ICard[],
   layout: ICardLayout,
-  question: string
+  question: string,
+  locale?: InterpretationRequestOptions['locale'],
 ): string => {
   return JSON.stringify({
     spread: layout.name,
@@ -391,11 +398,11 @@ const createTaroPrompt = (
     cards: cards.map((card, index) => ({
       index: index + 1,
       name: card.name,
-      orientation: card.isReversed
+      orientation: locale === 'pt-BR' ? (card.isReversed ? 'invertida' : 'em pé') : card.isReversed
         ? 'перевёрнутая'
         : 'прямая',
       position: layout.positions[index]?.label
-        ?? 'Без указанной позиции'
+        ?? (locale === 'pt-BR' ? 'Sem posição' : 'Без указанной позиции')
     }))
   })
 }

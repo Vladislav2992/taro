@@ -1,10 +1,11 @@
 <script setup lang="ts">
+const { t } = useArcanumLocale()
 import type { SavedTelegramReading } from '~~/shared/types/saved-telegram-reading'
 import { findLayout } from '~~/shared/data/layout-catalog'
 import { savedReadingErrorStatus } from '~/composables/useSavedReadingsAccess'
 import { resultCardsFromHistory } from '~/utils/reading-result-cards'
 
-useSeoMeta({ title: 'Сохранённый расклад | Taro' })
+useSeoMeta({ title: () => t('savedTitle') })
 
 const route = useRoute()
 const { session, checkingAccess, accessMessage, request } = useSavedReadingsAccess()
@@ -47,7 +48,7 @@ watch([session, () => route.params.readingId, retry], async ([auth, id], _, onCl
     <template #back>
       <NuxtLink
         :to="{ path: '/account', query: { tab: 'readings' } }"
-        aria-label="Мои расклады"
+        :aria-label="t('readingsTab')"
         class="absolute left-0 -inset-y-1 flex w-11 rotate-180 items-center opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100"
       >
         <UiIconArrow aria-hidden="true" />
@@ -62,11 +63,11 @@ watch([session, () => route.params.readingId, retry], async ([auth, id], _, onCl
 
         <p v-if="checkingAccess || loading" role="status"><UiAppPreloader /></p>
         <p v-else-if="!session" role="status">{{ accessMessage }}</p>
-        <p v-else-if="error === 'unauthorized'" role="alert">Вход истёк. Откройте приложение заново из чата с ботом Taro.</p>
-        <p v-else-if="error === 'missing'" role="status">Расклад не найден.</p>
+        <p v-else-if="error === 'unauthorized'" role="alert">{{ t('expiredSession') }}</p>
+        <p v-else-if="error === 'missing'" role="status">{{ t('missing') }}</p>
         <div v-else-if="error === 'failed'" class="flex flex-col items-start gap-2">
-          <p role="alert">Не удалось загрузить расклад.</p>
-          <button type="button" class="app-button" @click="retry++">Повторить</button>
+          <p role="alert">{{ t('loadError') }}</p>
+          <button type="button" class="app-button" @click="retry++">{{ t('retry') }}</button>
         </div>
       </ClientOnly>
     </template>

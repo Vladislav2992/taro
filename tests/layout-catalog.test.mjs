@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createJiti } from 'jiti'
-import deck from '../app/stores/cards.json' with { type: 'json' }
+import deck from '../shared/data/cards.json' with { type: 'json' }
 
 const jiti = createJiti(import.meta.url, { fsCache: false })
 const { layouts, findLayout } = await jiti.import('../shared/data/layout-catalog.ts')
@@ -17,7 +17,7 @@ test('local layouts have unique IDs, valid card counts and ordered display posit
     for (const field of ['name', 'description']) {
       assert.ok(typeof layout[field] === 'string' && layout[field].trim(), `${layout.id}: ${field}`)
     }
-    assert.ok(['free', 'paid'].includes(layout.type), layout.id)
+    assert.ok(!('type' in layout))
     assert.ok(Number.isInteger(layout.cardsCount) && layout.cardsCount > 0 && layout.cardsCount <= deck.length, layout.id)
     assert.equal(layout.positions.length, layout.cardsCount, layout.id)
 
@@ -38,7 +38,7 @@ test('generating a reading uses catalog metadata and validates the ordered selec
   const reading = resolveReadingSelection('three_cards', selected)
   assert.equal(reading.layout, findLayout('three_cards'))
   assert.deepEqual(reading.cards.map(({ id }) => id), [2, 0, 1])
-  assert.equal(reading.cards[0].name, deck.find(({ id }) => id === 2).name)
+  assert.equal(reading.cards[0].name, deck.find(({ id }) => id === 2).locales.ru.name)
   assert.equal(reading.cards[0].isReversed, true)
   assert.equal(resolveReadingSelection('unknown', selected), undefined)
   assert.equal(resolveReadingSelection('three_cards', selected.slice(1)), undefined)

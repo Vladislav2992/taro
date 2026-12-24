@@ -11,13 +11,13 @@ export interface TelegramReadingResponse {
 
 export type ReadingCreditOutcome = 'credited' | 'reserved' | 'skipped_refunded' | 'package_refunded' | 'unconfirmed'
 
-export function readingCreditMessage(outcome: ReadingCreditOutcome) {
+export function readingCreditMessage(outcome: ReadingCreditOutcome, t: ReturnType<typeof useArcanumLocale>['t']) {
   switch (outcome) {
-    case 'credited': return 'Кредит снова доступен.'
-    case 'reserved': return 'Кредит восстановлен в пакете, который ожидает возврата Stars. Пока он недоступен.'
-    case 'skipped_refunded': return 'Кредит не начислен, поскольку исходный пакет уже возвращён.'
-    case 'package_refunded': return 'Компенсация была зачислена в пакет, который затем вернули.'
-    case 'unconfirmed': return 'Изменение доступного баланса пока не подтверждено.'
+    case 'credited': return t('credited')
+    case 'reserved': return t('reserved')
+    case 'skipped_refunded': return t('skipped')
+    case 'package_refunded': return t('packageRefunded')
+    case 'unconfirmed': return t('balanceUnconfirmed')
   }
 }
 

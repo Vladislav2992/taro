@@ -1,3 +1,4 @@
+import { resolveLocale } from '../../../shared/utils/locale'
 import { createError, defineEventHandler, getHeader, getRequestWebStream } from 'h3'
 import type { H3Event } from 'h3'
 import { useDatabase, withTelegramCheckoutDatabase } from '../../utils/database'
@@ -14,6 +15,25 @@ import {
   TELEGRAM_UPDATE_MAX_BYTES,
   verifyTelegramWebhookSecret,
 } from '../../utils/telegram-stars-webhook'
+
+// Only for user-facing copy. Never wait for translation on the approval path.
+async function paymentLanguage(id: string, language: unknown) {
+  const fallback = resolveLocale(null, language)
+  try {
+    const sql = useDatabase()
+    const query = sql`SELECT u.locale, c.locale AS contact_locale
+      FROM (SELECT ${id}::text AS telegram_id) sender
+      LEFT JOIN telegram_users u USING (telegram_id) LEFT JOIN telegram_bot_contacts c USING (telegram_id)`
+    const rows = await Promise.race([
+      query,
+      new Promise<undefined>(resolve => setTimeout(resolve, 250)),
+    ])
+    const profile = rows?.[0]
+    return resolveLocale(profile?.locale, language, profile?.contact_locale)
+  } catch {
+    return fallback
+  }
+}
 
 async function* requestChunks(event: H3Event) {
   const request = event.node.req
@@ -60,6 +80,10 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 413, statusMessage: 'Telegram update is too large' })
     }
     const body = await parseTelegramWebhookBody(requestChunks(event))
+    // Read only presentation metadata from the authenticated update.
+    const update = body as { pre_checkout_query?: { from?: { language_code?: unknown } }
+      message?: { from?: { language_code?: unknown } } } | null
+    let checkoutUser: string | undefined
     stage = 'dispatch'
     await processTelegramWebhookUpdate(body, {
       observe: (eventKind, id) => {
@@ -68,6 +92,7 @@ export default defineEventHandler(async (event) => {
         trace('update')
       },
       approve: async (checkout) => {
+        checkoutUser = checkout.telegramId
         stage = 'checkout_decision'
         trace('checkout_started')
         const approved = await runTelegramCheckoutWithBudget((signal) =>
@@ -84,13 +109,17 @@ export default defineEventHandler(async (event) => {
         return approved
       },
       answer: async (id, approved) => {
+        const language = update?.pre_checkout_query?.from?.language_code
+        const locale = approved || !checkoutUser ? undefined : await paymentLanguage(checkoutUser, language)
         stage = 'answer_pre_checkout'
         const answerStarted = performance.now()
         trace('answer_started', { approved })
         try {
           await answerTelegramPreCheckoutQuery(botToken, approved
             ? { pre_checkout_query_id: id, ok: true }
-            : { pre_checkout_query_id: id, ok: false, error_message: 'Заказ недоступен. Откройте Taro и создайте новый заказ.' })
+            : { pre_checkout_query_id: id, ok: false, error_message: (locale ?? resolveLocale(null, language)) === 'pt-BR'
+                  ? 'Pedido indisponível. Abra o Arcanum e crie um novo pedido.'
+                  : 'Заказ недоступен. Откройте Taro и создайте новый заказ.' })
           trace('answer_accepted', { durationMs: Math.round(performance.now() - answerStarted) })
         } catch (cause) {
           trace('answer_failed', { durationMs: Math.round(performance.now() - answerStarted) })
@@ -120,7 +149,9 @@ export default defineEventHandler(async (event) => {
         if (addressedBot && addressedBot.toLowerCase() !== username.toLowerCase()) return
         stage = 'payment_support'
         const contact = config.telegramPaymentSupport.trim()
-        await sendTelegramPaymentSupport(botToken, chatId, contact || 'чат с владельцем Taro из описания бота')
+        const pt = await paymentLanguage(String(chatId), update?.message?.from?.language_code) === 'pt-BR'
+        await sendTelegramPaymentSupport(botToken, chatId, contact || (pt
+          ? 'do responsável indicado na descrição do bot' : 'чат с владельцем Taro из описания бота'), fetch, pt)
       },
       archive: async (incident) => {
         stage = 'archive_incident'
