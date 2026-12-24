@@ -176,6 +176,17 @@ test('reading history endpoints on PostgreSQL', { skip: !databaseUrl && 'Set TES
     assert.equal((await request(`${endpoint}/${id(1)}`, bob)).status, 404)
   })
 
+  await t.test('existing user with NULL locale adopts Telegram pt-br over Russian browser only once', async () => {
+    await sql`UPDATE telegram_users SET locale = NULL, free_readings_balance = 1 WHERE telegram_id = '303'`
+    const login = async language => (await request('/auth', null, {
+      initData: signedInitData(303, language), browser: 'ru',
+    })).json()
+    const first = await login('pt-br')
+    assert.equal(first.locale, 'pt-BR')
+    assert.equal(first.freeReadingsBalance, 1)
+    assert.equal((await login('ru')).locale, 'pt-BR')
+  })
+
   await t.test('snapshots canonical metadata in managed and legacy writes without replacing it on retry', async (t) => {
     await sql`UPDATE telegram_users SET free_readings_balance = 3 WHERE telegram_id = '101'`
     const expected = {

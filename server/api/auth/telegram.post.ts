@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
         `
       }
     }
-    const [profile] = await tx`UPDATE telegram_users SET last_activity_at = NOW(), locale = COALESCE(locale, 'ru')
+    const [profile] = await tx`UPDATE telegram_users SET last_activity_at = NOW(), locale = COALESCE(locale, ${locale})
       WHERE telegram_id = ${user.id} RETURNING locale`
     return { locale: isLocale(profile?.locale) ? profile.locale : 'ru',
       freeReadingsBalance: await getAvailableTelegramCreditBalance(tx, user.id) }
